@@ -10,7 +10,10 @@ must come from a real capture of that router.
 
 ## 1. Get a capture
 
-You need a recording of the router's web UI in use. Follow
+You need a recording of the router's web UI in use. The easiest way is
+**Record my router** in Lanlord: it saves a cleaned capture where every
+request carries a `comment` like `"step: devices"`, so you can see which
+requests belong to which feature. Otherwise follow
 [Capturing your router's web UI](capturing-a-har.md), then clean it:
 
 ```

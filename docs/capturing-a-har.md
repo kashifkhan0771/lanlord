@@ -4,6 +4,11 @@ Lanlord talks to a router the same way the router's own admin page does. To
 add support for a router, we need a recording of that page in use. Browsers
 save these recordings as HAR files.
 
+**The easy way:** open Lanlord, follow "Learn how to add yours" on the start
+page, and click **Record my router**. Lanlord opens your router's page with a
+checklist and saves only a cleaned recording, so you need none of the steps
+below. Use this guide when the router page does not work inside the recorder.
+
 **Warning: a raw HAR file holds your router password and session cookies.**
 Never share it. Run `lanlord report` on it first (step 4) and share only the
 `.redacted.har` file it writes.

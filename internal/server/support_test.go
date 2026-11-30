@@ -22,14 +22,14 @@ func TestBuildReportRedacts(t *testing.T) {
 		},
 	}
 	st := core.Status{State: core.StateGeneric, GatewayIP: "192.168.1.1", HostMAC: "3c:22:fb:10:20:30", DriverID: "generic"}
-	rep := buildReport("1.2.3", st, fp)
+	rep := buildReport("1.2.3", st, fp, &core.Capture{File: "router-1.redacted.har", Requests: 12, Steps: map[string]int{"login": 5, "devices": 7}})
 
 	for _, leak := range []string{"d3:e4:f5", "203.0.113.9", "s3cr3t", "3c:22:fb"} {
 		if strings.Contains(rep.Text, leak) || strings.Contains(rep.IssueURL, url.QueryEscape(leak)) {
 			t.Errorf("report leaks %q:\n%s", leak, rep.Text)
 		}
 	}
-	for _, keep := range []string{"Lanlord: 1.2.3", "Driver: none matched", "HG8145V5", "a4:b1:c2:fe:00:01", "txt_Username"} {
+	for _, keep := range []string{"Lanlord: 1.2.3", "Driver: none matched", "HG8145V5", "a4:b1:c2:fe:00:01", "txt_Username", "Recording: router-1.redacted.har, 12 requests (devices 7, login 5)"} {
 		if !strings.Contains(rep.Text, keep) {
 			t.Errorf("report lacks %q:\n%s", keep, rep.Text)
 		}
@@ -74,5 +74,23 @@ func TestSupportedAPI(t *testing.T) {
 	}
 	if n := len(l.Routers); n == 0 || !l.Routers[n-1].Example {
 		t.Errorf("want the demo example last, got %+v", l.Routers)
+	}
+}
+
+func TestRecordAPIRefusesDemo(t *testing.T) {
+	c := newClient(t, "full")
+	var rec struct{ Active bool }
+	if code := c.call("GET", "/api/v1/record", nil, &rec); code != 200 || rec.Active {
+		t.Errorf("idle = %d %+v", code, rec)
+	}
+	if code := c.call("POST", "/api/v1/mode", map[string]string{"mode": "demo", "preset": "full"}, nil); code != 200 {
+		t.Fatalf("demo %d", code)
+	}
+	var e apiError
+	if code := c.call("POST", "/api/v1/record/start", nil, &e); code != 409 || e.Code != "demo" {
+		t.Errorf("start in demo = %d %+v", code, e)
+	}
+	if code := c.call("GET", "/api/v1/captures/router-1.redacted.har", nil, &e); code != 409 {
+		t.Errorf("download in demo = %d", code)
 	}
 }

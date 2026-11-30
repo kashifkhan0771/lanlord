@@ -45,14 +45,14 @@ func (a *api) report(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	rep := buildReport(a.version, m.Status(), fp)
+	rep := buildReport(a.version, m.Status(), fp, m.LastCapture())
 	writeJSON(w, http.StatusOK, rep)
 }
 
 // buildReport writes the report text. Device MACs keep only the maker part,
 // public IPs and secret looking values are masked, and this computer's own
 // MAC is left out.
-func buildReport(version string, st core.Status, fp driver.Fingerprint) reportBody {
+func buildReport(version string, st core.Status, fp driver.Fingerprint, capture *core.Capture) reportBody {
 	macs := redact.NewMACMasker()
 	clean := func(s string) string { return macs.Replace(redact.String(s)) }
 
@@ -82,6 +82,19 @@ func buildReport(version string, st core.Status, fp driver.Fingerprint) reportBo
 		}
 	} else {
 		b.WriteString("Driver: none matched\n")
+	}
+
+	if capture != nil {
+		names := make([]string, 0, len(capture.Steps))
+		for step := range capture.Steps {
+			names = append(names, step)
+		}
+		sort.Strings(names)
+		parts := make([]string, 0, len(names))
+		for _, step := range names {
+			parts = append(parts, fmt.Sprintf("%s %d", step, capture.Steps[step]))
+		}
+		fmt.Fprintf(&b, "Recording: %s, %d requests (%s). Attached to this issue.\n", capture.File, capture.Requests, strings.Join(parts, ", "))
 	}
 
 	js, _ := json.MarshalIndent(fp, "", "  ") // a plain struct, cannot fail

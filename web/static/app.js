@@ -3,6 +3,7 @@ import { h, toast, timeAgo } from "./dom.js";
 import { welcomeView, exitDemo } from "./views/welcome.js";
 import { addRouterView } from "./views/addrouter.js";
 import { supportedView } from "./views/supported.js";
+import { recordView } from "./views/record.js";
 import { dashboardView } from "./views/dashboard.js";
 import { devicesView } from "./views/devices.js";
 import { macFilterView } from "./views/macfilter.js";
@@ -67,7 +68,7 @@ async function render() {
   const mustChoose = ["starting", "setup_needed", "login_failed"].includes(status.state);
   // Help pages are reachable from the start page in any state and, like it,
   // show without the sidebar.
-  const bare = { "#/add-router": addRouterView, "#/supported": supportedView }[hash];
+  const bare = { "#/add-router": addRouterView, "#/supported": supportedView, "#/record": recordView }[hash];
   const welcome = Boolean(bare) || ["", "#", "#/welcome", "#/unlock"].includes(hash) || mustChoose;
 
   let name = null;
