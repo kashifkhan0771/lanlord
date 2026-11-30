@@ -32,7 +32,13 @@ func main() {
 			fail(err)
 		}
 	}
-	fmt.Printf("gen-supported: %d router models\n", len(l.Routers))
+	count := 0
+	for _, e := range l.Routers {
+		if !e.Example {
+			count++
+		}
+	}
+	fmt.Printf("gen-supported: %d router models, plus the demo example\n", count)
 }
 
 func fail(err error) {

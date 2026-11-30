@@ -564,3 +564,7 @@ input.name::placeholder { color: var(--text); opacity: 0.8; }
 .cap-chip.supported { background: var(--ok-soft); color: var(--ok); }
 .cap-chip.partial { background: var(--warn-soft); color: var(--warn); }
 .add-router > input[type="search"] { width: 100%; }
+.pill.demo { background: linear-gradient(135deg, rgba(139, 92, 246, 0.3), rgba(251, 146, 60, 0.25)); color: #f5d0fe; }
+.router-row.example { border-style: dashed; border-color: rgba(167, 139, 250, 0.3); }
+.btn.try { margin-top: 14px; }
+.supported-list + .section-title { margin: 12px 0 0; }

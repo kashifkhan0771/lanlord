@@ -78,3 +78,32 @@ func TestMarkdown(t *testing.T) {
 		t.Errorf("empty list markdown = %s", empty)
 	}
 }
+
+func TestExampleListedLastAndMarked(t *testing.T) {
+	l := FromDrivers(nil)
+	if len(l.Routers) != 1 {
+		t.Fatalf("want only the demo example, got %+v", l.Routers)
+	}
+	e := l.Routers[0]
+	if !e.Example || e.Driver != "fake" || e.Caps[driver.CapDevices] != driver.Supported {
+		t.Errorf("example = %+v", e)
+	}
+	md := string(Markdown(l))
+	if !strings.Contains(md, "No routers are supported yet") || !strings.Contains(md, "## Example") || !strings.Contains(md, "🎭 Demo") {
+		t.Errorf("markdown:\n%s", md)
+	}
+
+	// Real routers come first, sorted; the example stays last.
+	l = Build(sampleMetas(), sampleMetas()[0])
+	if last := l.Routers[len(l.Routers)-1]; !last.Example || l.Routers[0].Example {
+		t.Errorf("order = %+v", l.Routers)
+	}
+}
+
+func TestFakeNeverRegistered(t *testing.T) {
+	for _, r := range driver.All() {
+		if r.Meta().ID == "fake" {
+			t.Fatal("the fake driver must not be registered, it would match real routers")
+		}
+	}
+}

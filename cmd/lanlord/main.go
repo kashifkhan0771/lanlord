@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 
@@ -73,7 +72,6 @@ func serve(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	addr := fs.String("addr", "127.0.0.1:7171", "address to listen on (loopback only)")
 	dataDir := fs.String("data-dir", defaultDataDir(), "where Lanlord keeps its database")
-	fakePreset := fs.String("fake", "", "start in demo mode with a fake router ("+strings.Join(fake.PresetNames(), ", ")+")")
 	_ = fs.Parse(args)
 
 	if err := requireLoopback(*addr); err != nil {
@@ -104,12 +102,6 @@ func serve(args []string) error {
 
 	modes := server.NewModes(m, demoFactory(ctx, *dataDir))
 	defer modes.StopDemo()
-	if *fakePreset != "" {
-		if err := modes.StartDemo(*fakePreset); err != nil {
-			return err
-		}
-		fmt.Printf("Demo with fake router %q, log in with %s / %s\n", *fakePreset, fake.Username, fake.Password)
-	}
 
 	srv := &http.Server{
 		Addr:              *addr,

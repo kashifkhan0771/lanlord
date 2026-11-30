@@ -8,3 +8,11 @@ Features: ✅ works · ⚠️ partly works · ❌ not supported.
 No routers are supported yet. Lanlord's first drivers are being built.
 
 Want yours added? See [Capturing your router's web UI](docs/capturing-a-har.md), or open Lanlord and follow "Learn how to add yours" on the start page.
+
+## Example
+
+Lanlord's built-in demo router. It is not a real router: it shows what a complete entry looks like. Try it with Demo mode on the start page.
+
+| Vendor | Model | Firmware | ISPs | Status | Last verified | Devices | Block | MAC filter | Site filter | DNS | Backup | Reboot | Wi-Fi | Guest Wi-Fi | Bandwidth |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Lanlord | Fake Router FR-1 | 1.0.0 | - | 🎭 Demo | - | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |

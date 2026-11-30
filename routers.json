@@ -1,3 +1,27 @@
 {
-  "routers": []
+  "routers": [
+    {
+      "driver": "fake",
+      "vendor": "Lanlord",
+      "model": "Fake Router FR-1",
+      "firmware": [
+        "1.0.0"
+      ],
+      "isps": [],
+      "status": "experimental",
+      "caps": {
+        "bandwidth": "unsupported",
+        "block_device": "supported",
+        "config_backup": "supported",
+        "devices": "supported",
+        "dns": "supported",
+        "guest_wifi": "unsupported",
+        "mac_filter": "supported",
+        "reboot": "unsupported",
+        "site_filter": "supported",
+        "wifi": "unsupported"
+      },
+      "example": true
+    }
+  ]
 }

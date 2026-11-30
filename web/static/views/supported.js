@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { h } from "../dom.js";
+import { h, toast } from "../dom.js";
 import { icon } from "../icons.js";
 
 const badges = {
@@ -17,7 +17,9 @@ const capNames = [
 // supportedView lists the routers this version of Lanlord has drivers for.
 export async function supportedView() {
   const list = await api("GET", "/supported");
-  const routers = list.routers || [];
+  const all = list.routers || [];
+  const routers = all.filter((r) => !r.example);
+  const examples = all.filter((r) => r.example);
   const body = h("div", { class: "supported-list" });
   const search = h("input", { type: "search", placeholder: "Search brand, model or ISP", "aria-label": "Search routers" });
   const draw = () => {
@@ -35,25 +37,41 @@ export async function supportedView() {
       h("h1", {}, "Supported routers"),
       h("p", { class: "muted" }, "Routers this version of Lanlord has a driver for. Updated with every release.")),
     routers.length > 0 && search,
-    body);
+    body,
+    examples.length > 0 && h("h3", { class: "section-title" }, "Example"),
+    examples.map(card));
 }
 
 function card(r) {
-  const [label, kind] = badges[r.status] || badges.detected_only;
-  return h("section", { class: "card router-row" },
+  const [label, kind] = r.example ? ["Demo", "demo"] : badges[r.status] || badges.detected_only;
+  const pillClass = { ok: "supported", warn: "partial", demo: "demo" }[kind] || "";
+  return h("section", { class: "card router-row" + (r.example ? " example" : "") },
     h("div", { class: "row between" },
       h("div", {}, h("h3", {}, r.vendor + " " + r.model),
-        h("p", { class: "muted small" }, [
-          r.firmware.length ? "Firmware " + r.firmware.join(", ") : "",
-          r.isps.length ? r.isps.join(", ") : "",
-          r.last_check ? "verified " + r.last_check : "",
-        ].filter(Boolean).join(" · "))),
-      h("span", { class: "pill " + (kind === "ok" ? "supported" : kind === "warn" ? "partial" : "") }, label)),
+        h("p", { class: "muted small" }, r.example
+          ? "Lanlord's built-in demo router. Not a real router: it shows what a complete entry looks like."
+          : [
+              r.firmware.length ? "Firmware " + r.firmware.join(", ") : "",
+              r.isps.length ? r.isps.join(", ") : "",
+              r.last_check ? "verified " + r.last_check : "",
+            ].filter(Boolean).join(" · "))),
+      h("span", { class: "pill " + pillClass }, label)),
     h("div", { class: "cap-chips" }, capNames.map(([id, name]) => {
       const s = r.caps[id];
       return h("span", { class: "cap-chip " + s, title: name + ": " + (s === "supported" ? "works" : s === "partial" ? "partly works" : "not supported") },
         s === "supported" ? icon("check", 12) : s === "partial" ? "~" : icon("block", 12), name);
-    })));
+    })),
+    r.example && h("button", { class: "btn small primary try", type: "button", onclick: tryDemo }, icon("play", 14), "Try the demo"));
+}
+
+async function tryDemo() {
+  try {
+    await api("POST", "/mode", { mode: "demo", preset: "full" });
+    toast("Demo started. Sign in with admin / lanlord, or try guest mode.", "ok");
+    location.hash = "#/welcome";
+  } catch (err) {
+    toast(err.message, "bad");
+  }
 }
 
 function emptyState(none) {

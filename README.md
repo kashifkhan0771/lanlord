@@ -45,11 +45,8 @@ make build
 
 Then open http://127.0.0.1:7171.
 
-No supported router? Try everything on a pretend one:
-
-```
-./lanlord serve --fake full
-```
+No supported router? Click **Demo mode** on the start page to try every
+feature on a pretend router. It never touches your real network.
 
 Other commands:
 

@@ -20,11 +20,8 @@ make lint     # runs golangci-lint
 make run      # builds and starts the dashboard on http://127.0.0.1:7171
 ```
 
-Without a supported router, try the demo:
-
-```
-./lanlord serve --fake full
-```
+Without a supported router, click **Demo mode** on the start page. It runs a
+fake router with its own database, so every screen can be tried safely.
 
 The web UI is plain HTML, CSS and JavaScript in `web/static`, with no build
 step. Edit a file, run `make build` again, and reload the page.
