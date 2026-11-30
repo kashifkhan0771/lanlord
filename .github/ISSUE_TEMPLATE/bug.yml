@@ -21,6 +21,20 @@ body:
     attributes:
       label: Operating system
       placeholder: e.g. macOS 15, Windows 11, Ubuntu 24.04
+  - type: input
+    id: router
+    attributes:
+      label: Router brand and model
+      placeholder: e.g. Huawei HG8145V5
+  - type: dropdown
+    id: mode
+    attributes:
+      label: How were you using Lanlord?
+      options:
+        - Signed in as admin
+        - Guest mode
+        - No driver for my router
+        - Demo mode
   - type: textarea
     id: logs
     attributes:

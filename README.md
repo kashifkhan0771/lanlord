@@ -73,6 +73,13 @@ Other commands:
 See [CONTRIBUTING.md](CONTRIBUTING.md) and
 [Writing a driver](docs/writing-a-driver.md).
 
+## Security
+
+Found a security problem in Lanlord? Please report it privately, see
+[SECURITY.md](SECURITY.md).
+
 ## License
 
-Not chosen yet.
+Lanlord is free software under the [GNU General Public License v3.0](LICENSE).
+You can use, change and share it. If you share a changed version, including
+new drivers, you share its source under the same license.
