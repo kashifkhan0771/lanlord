@@ -1,0 +1,84 @@
+// Package store keeps Lanlord's local data in a SQLite file.
+package store
+
+import (
+	"database/sql"
+	"fmt"
+	"time"
+
+	_ "modernc.org/sqlite" // pure Go driver, keeps the build free of CGO
+)
+
+// migrations is the ordered list of schema changes. Version N is migrations[N-1].
+// Only append to this list. Editing or reordering an entry that already ran
+// on someone's machine leaves their database out of sync with the code.
+var migrations = []string{
+	// The first tables arrive with Phase 2 (devices, groups, snapshots).
+}
+
+// Store wraps the database handle.
+type Store struct {
+	DB *sql.DB
+}
+
+// Open opens (or creates) the database at path and brings its schema up to date.
+func Open(path string) (*Store, error) {
+	dsn := "file:" + path +
+		"?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)"
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	if err := migrate(db, migrations); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return &Store{DB: db}, nil
+}
+
+// Close closes the database.
+func (s *Store) Close() error {
+	return s.DB.Close()
+}
+
+// migrate runs every migration newer than the database's current version.
+// Each migration runs in its own transaction together with its version row,
+// so a failed migration leaves the database at the previous version.
+func migrate(db *sql.DB, list []string) error {
+	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+		version    INTEGER PRIMARY KEY,
+		applied_at TEXT NOT NULL
+	)`)
+	if err != nil {
+		return fmt.Errorf("create schema_migrations: %w", err)
+	}
+
+	var current int
+	if err := db.QueryRow(`SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&current); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if current > len(list) {
+		return fmt.Errorf("database schema version %d is newer than this build knows (%d), upgrade Lanlord", current, len(list))
+	}
+
+	for i := current; i < len(list); i++ {
+		version := i + 1
+		tx, err := db.Begin()
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(list[i]); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("migration %d: %w", version, err)
+		}
+		if _, err := tx.Exec(`INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`,
+			version, time.Now().UTC().Format(time.RFC3339)); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("record migration %d: %w", version, err)
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit migration %d: %w", version, err)
+		}
+	}
+	return nil
+}
