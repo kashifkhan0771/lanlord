@@ -1,6 +1,7 @@
 import { api } from "./api.js";
 import { h, toast, timeAgo } from "./dom.js";
 import { welcomeView, exitDemo } from "./views/welcome.js";
+import { addRouterView } from "./views/addrouter.js";
 import { dashboardView } from "./views/dashboard.js";
 import { devicesView } from "./views/devices.js";
 import { macFilterView } from "./views/macfilter.js";
@@ -8,8 +9,18 @@ import { siteFilterView } from "./views/sitefilter.js";
 import { dnsBlockerView } from "./views/dnsblocker.js";
 import { networkView } from "./views/network.js";
 import { backupsView } from "./views/backups.js";
+import { icon } from "./icons.js";
+import { mark } from "./art.js";
 
 const $ = (id) => document.getElementById(id);
+// Top bar titles. Other screens show their own heading, so the top bar
+// stays empty there instead of repeating it.
+const titles = {
+  dashboard: "Dashboard",
+  "mac-filter": "Filters",
+  "site-filter": "Filters",
+  "category-blocker": "Filters",
+};
 const routes = {
   "#/": ["dashboard", dashboardView],
   "#/devices": ["devices", devicesView],
@@ -42,17 +53,23 @@ async function render() {
   }
 
   drawMode(status);
+  drawRouter(status);
   drawDemoBanner(status);
   const hash = location.hash;
 
   // A new visit (no path) always starts on the welcome page, and so does
   // any state where the user still has to choose how to continue.
   const mustChoose = ["starting", "setup_needed", "login_failed"].includes(status.state);
-  const welcome = ["", "#", "#/welcome", "#/unlock"].includes(hash) || mustChoose;
+  // The add-router help is reachable from the start page in any state and,
+  // like it, shows without the sidebar.
+  const addRouter = hash === "#/add-router";
+  const welcome = addRouter || ["", "#", "#/welcome", "#/unlock"].includes(hash) || mustChoose;
 
   let name = null;
   let view;
-  if (welcome) {
+  if (addRouter) {
+    view = () => addRouterView(status);
+  } else if (welcome) {
     view = () => welcomeView(status, render);
   } else {
     [name, view] = routes[hash] || routes["#/"];
@@ -61,6 +78,7 @@ async function render() {
   document.querySelectorAll("#nav a").forEach((a) =>
     a.classList.toggle("active", a.dataset.route === name || (inFilters && a.dataset.route === "filters")));
   document.body.classList.toggle("on-welcome", welcome);
+  $("page-title").textContent = welcome ? "" : titles[name] || "";
 
   try {
     let el = await view(status, render);
@@ -113,6 +131,20 @@ function drawMode(status) {
   el.hidden = !text;
 }
 
+// drawRouter shows which router this is at the bottom of the sidebar.
+function drawRouter(status) {
+  const info = status.profile?.info || {};
+  const name = status.demo ? "Fake router"
+    : [info.vendor, info.model].filter(Boolean).join(" ") || (status.gateway_ip ? "Router" : "No router");
+  const online = !["no_gateway", "starting"].includes(status.state);
+  $("side-router").replaceChildren(
+    h("span", { class: "side-router-icon" }, icon("router", 18)),
+    h("span", { class: "side-router-text" },
+      h("strong", {}, name),
+      h("span", { class: "muted small" }, status.gateway_ip || "Not connected")),
+    h("span", { class: "live-dot" + (online ? " on" : "") }));
+}
+
 async function drawAlerts() {
   const alerts = await api("GET", "/alerts").catch(() => []);
   const unread = alerts.filter((a) => !a.read).length;
@@ -139,6 +171,11 @@ $("bell").addEventListener("click", async () => {
 document.addEventListener("click", (ev) => {
   if (!ev.target.closest("#alerts, #bell")) $("alerts").hidden = true;
 });
+
+// Static parts of the shell: icons in the nav, the logo mark.
+document.querySelectorAll("#nav a").forEach((a) => a.prepend(icon(a.dataset.icon, 20)));
+$("brand").prepend(mark());
+$("bell-icon").replaceWith(icon("bell", 20));
 
 api("GET", "/health").then((hlt) => { $("version").textContent = hlt.version; }).catch(() => {});
 window.addEventListener("hashchange", render);
