@@ -34,9 +34,8 @@ jobs:
             exit 1
           fi
 
-  # Tests run here as a step, so CI keeps exactly two checks.
-  build:
-    name: build
+  test:
+    name: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -45,6 +44,15 @@ jobs:
           go-version-file: go.mod
       - name: Test
         run: go test -race ./...
+
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
       - name: Build for every release target
         env:
           CGO_ENABLED: "0"
