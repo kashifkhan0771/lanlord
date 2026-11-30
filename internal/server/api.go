@@ -15,8 +15,9 @@ import (
 const maxBody = 64 << 10
 
 type api struct {
-	modes *Modes
-	csrf  string
+	modes   *Modes
+	csrf    string
+	version string
 }
 
 func (a *api) mgr() *core.Manager {

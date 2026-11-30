@@ -102,6 +102,7 @@ type Manager struct {
 	gatewayMAC string
 	hostMAC    string
 	certHash   string
+	fp         *driver.Fingerprint // last fingerprint, nil until one is taken
 	router     driver.Router
 	profile    *driver.Profile
 	vendor     func(mac string) string
@@ -207,6 +208,7 @@ func (m *Manager) Detect(ctx context.Context) {
 	best, score := detect.Best(fp, m.opts.Drivers)
 
 	m.mu.Lock()
+	m.fp = &fp
 	m.certHash = fp.Web.TLSCertHash
 	m.router = best
 	if best == nil {
@@ -224,6 +226,29 @@ func (m *Manager) Detect(ctx context.Context) {
 		m.state, m.err = StateSetup, ""
 	}
 	m.mu.Unlock()
+}
+
+// Fingerprint returns the clues about the router, for reports. A router
+// that was set up before skips fingerprinting at start, so the first call
+// collects them then. It never logs in.
+func (m *Manager) Fingerprint(ctx context.Context) (driver.Fingerprint, error) {
+	m.mu.Lock()
+	fp := m.fp
+	m.mu.Unlock()
+	if fp != nil {
+		return *fp, nil
+	}
+	if m.opts.Fingerprint == nil {
+		return driver.Fingerprint{}, ErrNotReady
+	}
+	got, err := m.opts.Fingerprint(ctx)
+	if err != nil {
+		return driver.Fingerprint{}, err
+	}
+	m.mu.Lock()
+	m.fp = &got
+	m.mu.Unlock()
+	return got, nil
 }
 
 // Guest continues without the admin password. Lanlord shows what it can

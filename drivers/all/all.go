@@ -4,3 +4,5 @@
 // The fake driver is not listed: it is for demo mode and tests only, and
 // must never be matched against a real router.
 package all
+
+//go:generate go run ../../tools/gen-supported -out ../..

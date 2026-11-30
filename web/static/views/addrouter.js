@@ -1,5 +1,6 @@
 import { h, toast } from "../dom.js";
 import { icon } from "../icons.js";
+import { openReport } from "./report.js";
 
 const repo = "https://github.com/kashifkhan0771/lanlord";
 
@@ -37,9 +38,12 @@ export function addRouterView(status) {
           copyBox("lanlord report --har router.har")),
         h("li", {},
           h("strong", {}, "Share it. "),
-          "Attach router.redacted.har to a GitHub issue with your router's brand, model, firmware and ISP. Adding the output of this command helps too, it holds no passwords:",
-          copyBox("lanlord detect --json"),
-          h("a", { class: "btn primary issue", href: repo + "/issues/new", target: "_blank", rel: "noopener" }, "Open a GitHub issue", icon("arrow", 16))))),
+          "Send your router details to a new GitHub issue, then attach router.redacted.har to it. You see the full text first, and it holds no passwords.",
+          h("div", { class: "row gap wrap issue" },
+            h("button", { class: "btn primary", type: "button", onclick: (ev) => openReport(ev.currentTarget) }, "Send router details", icon("arrow", 16)),
+            h("a", { class: "btn glass", href: "#/supported" }, "See supported routers")),
+          h("p", { class: "muted small" }, "Prefer the terminal? This prints the same details:"),
+          copyBox("lanlord detect --json")))),
 
     h("section", { class: "card soft" },
       h("p", {}, h("strong", {}, "In the meantime: "),

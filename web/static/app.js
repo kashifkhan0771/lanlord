@@ -2,6 +2,7 @@ import { api } from "./api.js";
 import { h, toast, timeAgo } from "./dom.js";
 import { welcomeView, exitDemo } from "./views/welcome.js";
 import { addRouterView } from "./views/addrouter.js";
+import { supportedView } from "./views/supported.js";
 import { dashboardView } from "./views/dashboard.js";
 import { devicesView } from "./views/devices.js";
 import { macFilterView } from "./views/macfilter.js";
@@ -60,15 +61,15 @@ async function render() {
   // A new visit (no path) always starts on the welcome page, and so does
   // any state where the user still has to choose how to continue.
   const mustChoose = ["starting", "setup_needed", "login_failed"].includes(status.state);
-  // The add-router help is reachable from the start page in any state and,
-  // like it, shows without the sidebar.
-  const addRouter = hash === "#/add-router";
-  const welcome = addRouter || ["", "#", "#/welcome", "#/unlock"].includes(hash) || mustChoose;
+  // Help pages are reachable from the start page in any state and, like it,
+  // show without the sidebar.
+  const bare = { "#/add-router": addRouterView, "#/supported": supportedView }[hash];
+  const welcome = Boolean(bare) || ["", "#", "#/welcome", "#/unlock"].includes(hash) || mustChoose;
 
   let name = null;
   let view;
-  if (addRouter) {
-    view = () => addRouterView(status);
+  if (bare) {
+    view = () => bare(status);
   } else if (welcome) {
     view = () => welcomeView(status, render);
   } else {

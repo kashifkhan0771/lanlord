@@ -1,0 +1,81 @@
+# Lanlord
+
+**Own your LAN.** One calm dashboard for the router your ISP gave you.
+
+ISP routers hide useful features behind slow, confusing admin pages, and every
+brand is different. Lanlord runs on your computer, talks to your router the
+way its own admin page does, and gives you one clean dashboard for it.
+
+<!-- Screenshot: add docs/screenshot.png once the UI settles. -->
+
+## What it does
+
+- **Devices:** see who is on your network, name and group devices, get
+  alerts for new ones, block a device for good or for a while.
+- **Filters:** MAC filter, website blocking, and family or malware
+  blocking through DNS presets.
+- **Network:** speed tests with history, a step by step check that tells you
+  whether the problem is your Wi-Fi, your router or your ISP, and an outage
+  log you can send to your ISP as CSV.
+- **Backups:** save and restore the router's config, and roll back any change
+  Lanlord made.
+- **Guest mode:** no admin password? You can still see devices, run speed
+  tests and check your connection.
+
+What works depends on your router. Lanlord checks each feature on your router
+and says plainly what is supported.
+
+## Supported routers
+
+See [SUPPORTED_ROUTERS.md](SUPPORTED_ROUTERS.md). The list is short today
+because every driver is built from a real capture of that router. If yours is
+missing, [help add it](docs/capturing-a-har.md).
+
+## Run it
+
+Lanlord is a single program with no installer. Build it from source with Go
+(the version in `go.mod`):
+
+```
+git clone https://github.com/kashifkhan0771/lanlord
+cd lanlord
+make build
+./lanlord serve
+```
+
+Then open http://127.0.0.1:7171.
+
+No supported router? Try everything on a pretend one:
+
+```
+./lanlord serve --fake full
+```
+
+Other commands:
+
+```
+./lanlord detect               # find your router and show which driver matches
+./lanlord report --har x.har   # clean a browser capture so it is safe to share
+./lanlord version
+```
+
+## Privacy and safety
+
+- Lanlord only listens on 127.0.0.1, so other devices cannot reach it.
+- Your router password is stored in your system keychain, never in a file.
+- Lanlord never uploads your data. It only goes online to download the
+  public list of device makers (about once a month), to check your connection
+  and DNS filters, and to run speed tests (with M-Lab, after you agree).
+  Reports to GitHub are only sent if you submit them yourself.
+- Lanlord saves a snapshot before every change it makes, so you can roll back.
+- It logs in to your router once and never retries a wrong password, so it
+  will not lock you out.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and
+[Writing a driver](docs/writing-a-driver.md).
+
+## License
+
+Not chosen yet.

@@ -1,6 +1,7 @@
 import { api } from "../api.js";
 import { h, capPill, canUse, healthBars, lineChart, sparkline, donut, ring, legend, timeAgo, dateTime } from "../dom.js";
 import { icon } from "../icons.js";
+import { openReport } from "./report.js";
 
 // Built features, in display order, each with the screen that runs it.
 const features = [
@@ -67,7 +68,9 @@ function heroCard(status, devices) {
     h("div", { class: "quick" },
       h("a", { class: "btn primary", href: "#/network" }, icon("gauge", 18), "Speed test"),
       h("a", { class: "btn glass", href: "#/network" }, icon("pulse", 18), "Check connection"),
-      canUse(status, "config_backup") && !guest && h("a", { class: "btn glass", href: "#/backups" }, icon("backup", 18), "Back up")),
+      canUse(status, "config_backup") && !guest && h("a", { class: "btn glass", href: "#/backups" }, icon("backup", 18), "Back up"),
+      status.state === "ready" && !status.demo &&
+        h("button", { class: "btn ghost", type: "button", onclick: (ev) => openReport(ev.currentTarget) }, icon("check", 18), "Works on my router")),
     p.untested && h("div", { class: "banner warn" }, "This firmware is not tested with Lanlord yet, so some features may behave differently."),
     generic && h("div", { class: "banner" }, "There is no driver for this router yet, so Lanlord shows what this computer sees. ",
       h("a", { href: "#/welcome" }, "How to enable sign in")),

@@ -29,6 +29,22 @@ jobs:
           go-version-file: go.mod
       - run: go test -race ./...
 
+  generated:
+    name: generated files up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go generate ./...
+      - name: Fail if SUPPORTED_ROUTERS.md or routers.json changed
+        run: |
+          if ! git diff --exit-code; then
+            echo "::error::Generated files are stale. Run 'go generate ./...' and commit the result."
+            exit 1
+          fi
+
   build:
     runs-on: ubuntu-latest
     strategy:

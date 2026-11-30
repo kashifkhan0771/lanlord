@@ -1,0 +1,54 @@
+name: Add support for my router
+description: Ask for a driver for a router Lanlord does not support yet.
+title: "Add support for my router"
+labels: ["router request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping. A driver is built from a recording of your router's own admin pages.
+        See [Capturing your router's web UI](https://github.com/kashifkhan0771/lanlord/blob/main/docs/capturing-a-har.md).
+        **Never attach a raw .har file.** It holds your router password. Run `lanlord report --har router.har` and attach `router.redacted.har` only.
+  - type: input
+    id: brand
+    attributes:
+      label: Brand
+      placeholder: e.g. Huawei, TP-Link, ZTE
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      description: From the sticker or the router's status page.
+      placeholder: e.g. HG8145V5
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware version
+      description: From the router's status page, if you can see it.
+  - type: input
+    id: isp
+    attributes:
+      label: ISP and country
+      placeholder: e.g. PTCL, Pakistan
+  - type: textarea
+    id: report
+    attributes:
+      label: Lanlord report
+      description: Filled in by Lanlord's "Send router details" button, or paste the output of `lanlord detect --json`. It holds no passwords.
+      render: text
+  - type: textarea
+    id: capture
+    attributes:
+      label: Redacted capture
+      description: Drag and drop router.redacted.har here. Look through it first, Wi-Fi and device names are kept.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I attached only the .redacted.har file, not the original .har.
+          required: false

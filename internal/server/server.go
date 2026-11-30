@@ -21,7 +21,7 @@ type Config struct {
 // Handler returns the HTTP handler for the whole app.
 func Handler(cfg Config) http.Handler {
 	token := newToken()
-	a := &api{modes: cfg.Modes, csrf: token}
+	a := &api{modes: cfg.Modes, csrf: token, version: cfg.Version}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, _ *http.Request) {
@@ -64,6 +64,8 @@ func Handler(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/v1/backups", a.backupNow)
 	mux.HandleFunc("POST /api/v1/backups/{id}/restore", a.restore)
 	mux.HandleFunc("GET /api/v1/backups/{id}/download", a.downloadBackup)
+	mux.HandleFunc("GET /api/v1/supported", a.supportedList)
+	mux.HandleFunc("GET /api/v1/report", a.report)
 	mux.HandleFunc("GET /api/v1/alerts", a.alerts)
 	mux.HandleFunc("POST /api/v1/alerts/read", a.readAlerts)
 	mux.Handle("GET /", http.FileServerFS(cfg.Static))

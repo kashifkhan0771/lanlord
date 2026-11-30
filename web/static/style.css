@@ -551,3 +551,16 @@ input.name::placeholder { color: var(--text); opacity: 0.8; }
 .copy-btn { height: 32px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--card-2); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .copy-btn:hover { border-color: #a78bfa; }
 .btn.issue { margin-top: 14px; }
+
+/* Report dialog and supported routers */
+.dialog.wide { max-width: 640px; width: calc(100% - 32px); }
+.report-text { max-height: 46vh; overflow: auto; margin: 12px 0 0; padding: 12px 14px; border-radius: 12px; background: rgba(10, 8, 18, 0.7); border: 1px solid var(--line-soft); white-space: pre-wrap; word-break: break-word; color: var(--text); font-size: 12.5px; }
+.dialog .actions { flex-wrap: wrap; }
+.row.gap.wrap.issue { margin-top: 14px; gap: 10px; }
+.supported-list { display: grid; gap: 12px; }
+.router-row h3 { font-size: 17px; }
+.cap-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.cap-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 550; padding: 4px 9px; border-radius: 99px; background: var(--soft); color: var(--faint); }
+.cap-chip.supported { background: var(--ok-soft); color: var(--ok); }
+.cap-chip.partial { background: var(--warn-soft); color: var(--warn); }
+.add-router > input[type="search"] { width: 100%; }
