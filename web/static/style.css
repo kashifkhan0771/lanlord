@@ -663,3 +663,9 @@ input[type="time"] { color-scheme: dark; }
 .day-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .day-chip { height: 34px; min-width: 50px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line); background: rgba(10, 8, 18, 0.55); color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .day-chip.on { background: var(--grad); border-color: transparent; color: #fff; }
+
+/* Device groups */
+.group-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.group-chip { display: inline-flex; align-items: center; gap: 2px; padding: 4px 6px 4px 12px; border-radius: 99px; background: var(--card-2); border: 1px solid var(--line); font-size: 13px; }
+.chip-x { width: 22px; height: 22px; margin-left: 4px; border: 0; border-radius: 50%; background: none; color: var(--muted); font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
+.chip-x:hover { background: var(--bad-soft); color: var(--bad); }

@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { h, toast, canUse, timeShort, timeAgo } from "../dom.js";
+import { h, toast, canUse, confirmDialog, timeShort, timeAgo } from "../dom.js";
 import { schedulesSection } from "./schedules.js";
 
 const connLabel = { wired: "Wired", "2.4ghz": "2.4 GHz", "5ghz": "5 GHz", "6ghz": "6 GHz" };
@@ -32,21 +32,26 @@ export async function devicesView(status, refresh) {
   groupFilter.addEventListener("change", draw);
   draw();
 
-  const newGroup = h("input", { placeholder: "New group, e.g. Kids", maxlength: 40 });
+  const newGroup = h("input", { placeholder: "New group, e.g. Kids", maxlength: 40, "aria-label": "New group name" });
   const addGroup = h("form", {
     class: "row gap",
     onsubmit: async (ev) => {
       ev.preventDefault();
-      if (!newGroup.value.trim()) return;
+      const name = newGroup.value.trim();
+      if (!name) return;
+      if (groups.some((g) => g.toLowerCase() === name.toLowerCase())) {
+        toast(name + " already exists", "bad");
+        return;
+      }
       try {
-        await api("POST", "/groups", { name: newGroup.value });
-        toast("Group added", "ok");
+        await api("POST", "/groups", { name });
+        toast("Group " + name + " added. Pick it for devices below.", "ok");
         refresh();
       } catch (err) {
         toast(err.message, "bad");
       }
     },
-  }, newGroup, h("button", { class: "btn" }, "Add group"));
+  }, newGroup, h("button", { class: "btn", type: "submit" }, "Add group"));
 
   const online = devices.filter((d) => d.online).length;
   const schedules = await schedulesSection(status, groups, canBlock);
@@ -55,6 +60,7 @@ export async function devicesView(status, refresh) {
       h("div", {}, h("h1", {}, "Devices"), h("p", { class: "muted" }, online + " online, " + devices.length + " seen")),
       addGroup,
     ),
+    groupChips(groups, devices, refresh),
     note && h("div", { class: "banner" }, note),
     guest && h("div", { class: "banner" }, "Blocking needs the admin password. ", h("a", { href: "#/unlock" }, "Unlock")),
     h("div", { class: "card flush" },
@@ -169,4 +175,32 @@ async function unblock(d, refresh) {
     toast(err.message, "bad");
   }
   refresh();
+}
+
+// groupChips lists the groups with how many devices each has, and lets the
+// user delete one.
+function groupChips(groups, devices, refresh) {
+  if (groups.length === 0) {
+    return h("p", { class: "muted small group-row" }, "No groups yet. Add one, for example Kids, then pick it for devices below.");
+  }
+  return h("div", { class: "group-row" },
+    h("span", { class: "muted small" }, "Groups"),
+    groups.map((g) => {
+      const n = devices.filter((d) => d.group === g).length;
+      const del = h("button", { class: "chip-x", type: "button", "aria-label": "Delete group " + g, title: "Delete group" }, "×");
+      del.addEventListener("click", async () => {
+        const ok = await confirmDialog("Delete the group " + g + "?",
+          "Its devices stay, but are no longer in a group. Any schedules for " + g + " are deleted too.", "Delete group");
+        if (!ok) return;
+        try {
+          await api("DELETE", "/groups/" + encodeURIComponent(g));
+          toast("Group " + g + " deleted", "ok");
+        } catch (err) {
+          toast(err.message, "bad");
+        }
+        refresh();
+      });
+      return h("span", { class: "group-chip" },
+        h("strong", {}, g), h("span", { class: "muted" }, " · " + n + (n === 1 ? " device" : " devices")), del);
+    }));
 }
