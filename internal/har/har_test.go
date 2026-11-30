@@ -19,6 +19,12 @@ var sample = `{"log":{"version":"1.2","creator":{"name":"Chrome","version":"1"},
  {"request":{"method":"GET","url":"http://192.168.1.1/again.asp","headers":[]},
   "response":{"status":200,"headers":[],"content":{"mimeType":"application/json",
    "encoding":"base64","text":"` + base64.StdEncoding.EncodeToString([]byte(`{"mac":"3c:22:fb:10:20:30","password":"x"}`)) + `"}}},
+ {"request":{"method":"GET","url":"http://192.168.1.1/?_type=menuData&_tag=wlan","headers":[]},
+  "response":{"status":200,"headers":[],"content":{"mimeType":"text/xml",
+   "text":"<ParaName>KeyPassphrase</ParaName><ParaValue>c2VjcmV0MTIz==</ParaValue><ParaName>IPV6Address</ParaName><ParaValue>fe80::3e22:fbff:fe10:2030</ParaValue>"}}},
+ {"request":{"method":"GET","url":"http://192.168.1.1/","headers":[]},
+  "response":{"status":200,"headers":[],"content":{"mimeType":"text/html",
+   "text":"var _sessionTmpToken = \"\\x61\\x62\\x63\";<input type=\"hidden\" name=\"_sessionTOKEN\" value=\"csrf99\"/> mask 255.255.255.0"}}},
  {"request":{"method":"GET","url":"http://192.168.1.1/cfg.bin","headers":[]},
   "response":{"status":200,"headers":[],"content":{"mimeType":"application/octet-stream","encoding":"base64","text":"AAECAwQ="}}},
  {"request":{"method":"GET","url":"http://192.168.1.1/logo.png","headers":[]},
@@ -46,21 +52,22 @@ func TestClean(t *testing.T) {
 	out := buf.String()
 
 	for _, leak := range []string{"t0ps3cret", "abc123", "YWRtaW46aHVudGVyMg", "aHVudGVyMg", "newsess",
-		"10:20:30", "203.0.113.9", "wifi pass", `"password":"x"`, "AAECAwQ", "fonts.example.com"} {
+		"10:20:30", "203.0.113.9", "wifi pass", `"password":"x"`, "AAECAwQ", "fonts.example.com",
+		"c2VjcmV0MTIz", "fe10:2030", `\\x61`, "csrf99"} {
 		if strings.Contains(out, leak) {
 			t.Errorf("output still contains %q", leak)
 		}
 	}
 	for _, keep := range []string{"UserName=admin", "SID=REDACTED; lang=REDACTED", "SID=REDACTED; path=/; HttpOnly",
-		"3c:22:fb:fe:00:01", "192.168.1.1", BinaryRemoved} {
+		"3c:22:fb:fe:00:01", "192.168.1.1", BinaryRemoved, "255.255.255.0", "fe80::3e22:fbff:fefe:1"} {
 		if !strings.Contains(out, keep) {
 			t.Errorf("output lost %q", keep)
 		}
 	}
 
 	got := Summarize(c)
-	if len(got) != 4 {
-		t.Fatalf("kept %d entries, want 4 (assets and other hosts dropped): %+v", len(got), got)
+	if len(got) != 6 {
+		t.Fatalf("kept %d entries, want 6 (assets and other hosts dropped): %+v", len(got), got)
 	}
 	if got[0].Method != "POST" || got[0].Path != "/login.cgi?token=REDACTED" || got[2].Type != "application/json" {
 		t.Errorf("summary = %+v", got)

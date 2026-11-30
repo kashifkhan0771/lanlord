@@ -29,20 +29,25 @@ type Pinger struct {
 	Prober Prober
 	Now    func() time.Time
 
+	key       string // router the counts below belong to
 	fails     map[string]int
 	firstFail map[string]time.Time
 	pruned    time.Time
 }
 
-// Tick runs one check of the router and the internet and records it.
-func (p *Pinger) Tick(ctx context.Context, gatewayIP string) error {
-	if p.fails == nil {
+// Tick runs one check of the router and the internet and records it under
+// routerKey, the key of the router this computer is connected to.
+func (p *Pinger) Tick(ctx context.Context, routerKey, gatewayIP string) error {
+	if p.fails == nil || routerKey != p.key {
+		p.key = routerKey
 		p.fails, p.firstFail = map[string]int{}, map[string]time.Time{}
-		// An outage still open from before a restart ended at some unknown
-		// time. Close it at its last recorded check.
+		// An outage still open from before a restart, or on the network
+		// this computer just left, ended at some unknown time. Close it at
+		// its last recorded check.
 		if _, err := p.DB.ExecContext(ctx, `
 			UPDATE outages SET ended_at = COALESCE(
-				(SELECT MAX(created_at) FROM pings WHERE created_at >= outages.started_at), started_at)
+				(SELECT MAX(created_at) FROM pings
+				 WHERE router_key = outages.router_key AND created_at >= outages.started_at), started_at)
 			WHERE ended_at IS NULL`); err != nil {
 			return err
 		}
@@ -72,14 +77,14 @@ func (p *Pinger) record(ctx context.Context, now time.Time, kind string, rtt tim
 		msVal = ms(rtt)
 	}
 	ts := now.Format(time.RFC3339)
-	if _, err := p.DB.ExecContext(ctx, `INSERT INTO pings (created_at, target, ok, ms) VALUES (?, ?, ?, ?)`,
-		ts, kind, ok, msVal); err != nil {
+	if _, err := p.DB.ExecContext(ctx, `INSERT INTO pings (router_key, created_at, target, ok, ms) VALUES (?, ?, ?, ?, ?)`,
+		p.key, ts, kind, ok, msVal); err != nil {
 		return err
 	}
 
 	if ok {
 		if p.fails[kind] >= failsToOpen {
-			if _, err := p.DB.ExecContext(ctx, `UPDATE outages SET ended_at = ? WHERE kind = ? AND ended_at IS NULL`, ts, kind); err != nil {
+			if _, err := p.DB.ExecContext(ctx, `UPDATE outages SET ended_at = ? WHERE router_key = ? AND kind = ? AND ended_at IS NULL`, ts, p.key, kind); err != nil {
 				return err
 			}
 		}
@@ -92,8 +97,8 @@ func (p *Pinger) record(ctx context.Context, now time.Time, kind string, rtt tim
 		p.firstFail[kind] = now
 	}
 	if p.fails[kind] == failsToOpen {
-		_, err := p.DB.ExecContext(ctx, `INSERT INTO outages (kind, started_at) VALUES (?, ?)`,
-			kind, p.firstFail[kind].Format(time.RFC3339))
+		_, err := p.DB.ExecContext(ctx, `INSERT INTO outages (router_key, kind, started_at) VALUES (?, ?, ?)`,
+			p.key, kind, p.firstFail[kind].Format(time.RFC3339))
 		return err
 	}
 	return nil
@@ -116,12 +121,12 @@ type Uptime struct {
 	Checks   int      `json:"checks"`
 }
 
-// UptimeSince summarises the checks since t.
-func UptimeSince(ctx context.Context, db *sql.DB, t time.Time) (Uptime, error) {
+// UptimeSince summarises the checks of router routerKey since t.
+func UptimeSince(ctx context.Context, db *sql.DB, routerKey string, t time.Time) (Uptime, error) {
 	var u Uptime
 	rows, err := db.QueryContext(ctx, `
-		SELECT target, COUNT(*), SUM(ok) FROM pings WHERE created_at >= ? GROUP BY target`,
-		t.UTC().Format(time.RFC3339))
+		SELECT target, COUNT(*), SUM(ok) FROM pings WHERE router_key = ? AND created_at >= ? GROUP BY target`,
+		routerKey, t.UTC().Format(time.RFC3339))
 	if err != nil {
 		return u, err
 	}
@@ -150,14 +155,14 @@ type Hour struct {
 	OK   *float64 `json:"ok"`   // percent of good checks, nil when none ran
 }
 
-// Hourly returns the last 24 hours, oldest first. A check counts as good
-// only when both the router and the internet answered.
-func Hourly(ctx context.Context, db *sql.DB, now time.Time) ([]Hour, error) {
+// Hourly returns the last 24 hours of router routerKey, oldest first. A
+// check counts as good only when both the router and the internet answered.
+func Hourly(ctx context.Context, db *sql.DB, routerKey string, now time.Time) ([]Hour, error) {
 	now = now.UTC().Truncate(time.Hour)
 	from := now.Add(-23 * time.Hour)
 	rows, err := db.QueryContext(ctx, `
 		SELECT substr(created_at, 1, 13), COUNT(*), SUM(ok) FROM pings
-		WHERE created_at >= ? GROUP BY 1`, from.Format(time.RFC3339))
+		WHERE router_key = ? AND created_at >= ? GROUP BY 1`, routerKey, from.Format(time.RFC3339))
 	if err != nil {
 		return nil, err
 	}
@@ -190,9 +195,11 @@ type Outage struct {
 	EndedAt   *time.Time `json:"ended_at,omitempty"`
 }
 
-// Outages returns the newest outages first.
-func Outages(ctx context.Context, db *sql.DB, limit int) ([]Outage, error) {
-	rows, err := db.QueryContext(ctx, `SELECT id, kind, started_at, ended_at FROM outages ORDER BY id DESC LIMIT ?`, limit)
+// Outages returns the newest outages of router routerKey first.
+func Outages(ctx context.Context, db *sql.DB, routerKey string, limit int) ([]Outage, error) {
+	rows, err := db.QueryContext(ctx, `
+		SELECT id, kind, started_at, ended_at FROM outages WHERE router_key = ? ORDER BY id DESC LIMIT ?`,
+		routerKey, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -215,10 +222,10 @@ func Outages(ctx context.Context, db *sql.DB, limit int) ([]Outage, error) {
 	return out, rows.Err()
 }
 
-// WriteCSV writes every outage as CSV, oldest first, in local time so it
-// reads naturally when sent to an ISP.
-func WriteCSV(ctx context.Context, db *sql.DB, w io.Writer, loc *time.Location) error {
-	all, err := Outages(ctx, db, 1_000_000)
+// WriteCSV writes every outage of router routerKey as CSV, oldest first, in
+// local time so it reads naturally when sent to an ISP.
+func WriteCSV(ctx context.Context, db *sql.DB, routerKey string, w io.Writer, loc *time.Location) error {
+	all, err := Outages(ctx, db, routerKey, 1_000_000)
 	if err != nil {
 		return err
 	}

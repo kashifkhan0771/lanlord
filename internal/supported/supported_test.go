@@ -80,24 +80,13 @@ func TestMarkdown(t *testing.T) {
 	}
 }
 
-func TestExampleListedLastAndMarked(t *testing.T) {
+func TestEmptyList(t *testing.T) {
 	l := FromDrivers(nil)
-	if len(l.Routers) != 1 {
-		t.Fatalf("want only the demo example, got %+v", l.Routers)
+	if len(l.Routers) != 0 {
+		t.Fatalf("want no routers, got %+v", l.Routers)
 	}
-	e := l.Routers[0]
-	if !e.Example || e.Driver != "fake" || e.Caps[driver.CapDevices] != driver.Supported {
-		t.Errorf("example = %+v", e)
-	}
-	md := string(Markdown(l))
-	if !strings.Contains(md, "No routers are supported yet") || !strings.Contains(md, "## Example") || !strings.Contains(md, "🎭 Demo") {
+	if md := string(Markdown(l)); !strings.Contains(md, "No routers are supported yet") {
 		t.Errorf("markdown:\n%s", md)
-	}
-
-	// Real routers come first, sorted; the example stays last.
-	l = Build(sampleMetas(), sampleMetas()[0])
-	if last := l.Routers[len(l.Routers)-1]; !last.Example || l.Routers[0].Example {
-		t.Errorf("order = %+v", l.Routers)
 	}
 }
 

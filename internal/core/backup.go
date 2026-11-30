@@ -94,8 +94,8 @@ func (m *Manager) exportBackup(ctx context.Context, r driver.Router, note string
 	}
 
 	res, err := m.opts.DB.ExecContext(ctx, `
-		INSERT INTO backups (created_at, model, firmware, file, size, sha256, note) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		now.Format(time.RFC3339), b.Model, b.Firmware, b.File, b.Size, b.SHA256, b.Note)
+		INSERT INTO backups (router_key, created_at, model, firmware, file, size, sha256, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		m.routerKey(), now.Format(time.RFC3339), b.Model, b.Firmware, b.File, b.Size, b.SHA256, b.Note)
 	if err != nil {
 		return Backup{}, err
 	}
@@ -103,10 +103,11 @@ func (m *Manager) exportBackup(ctx context.Context, r driver.Router, note string
 	return b, nil
 }
 
-// Backups lists saved backups, newest first.
+// Backups lists the current router's saved backups, newest first.
 func (m *Manager) Backups(ctx context.Context) ([]Backup, error) {
 	rows, err := m.opts.DB.QueryContext(ctx,
-		`SELECT id, created_at, model, firmware, file, size, sha256, note FROM backups ORDER BY id DESC`)
+		`SELECT id, created_at, model, firmware, file, size, sha256, note FROM backups WHERE router_key = ? ORDER BY id DESC`,
+		m.routerKey())
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +126,8 @@ func (m *Manager) Backups(ctx context.Context) ([]Backup, error) {
 // BackupFile returns a backup's record and its bytes, for download.
 func (m *Manager) BackupFile(ctx context.Context, id int64) (Backup, []byte, error) {
 	b, err := scanBackup(m.opts.DB.QueryRowContext(ctx,
-		`SELECT id, created_at, model, firmware, file, size, sha256, note FROM backups WHERE id = ?`, id))
+		`SELECT id, created_at, model, firmware, file, size, sha256, note FROM backups WHERE router_key = ? AND id = ?`,
+		m.routerKey(), id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return b, nil, ErrNotFound
 	}

@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { h, toast } from "../dom.js";
+import { h } from "../dom.js";
 import { icon } from "../icons.js";
 
 const badges = {
@@ -15,12 +15,11 @@ const capNames = [
 ];
 
 // supportedView lists the routers this version of Lanlord has drivers for,
-// as an alphabetical table with search. The demo router is the last row.
+// as an alphabetical table with search.
 export async function supportedView() {
   const list = await api("GET", "/supported");
   const name = (r) => (r.vendor + " " + r.model).toLowerCase();
-  const routers = (list.routers || []).filter((r) => !r.example).sort((a, b) => name(a).localeCompare(name(b)));
-  const examples = (list.routers || []).filter((r) => r.example);
+  const routers = (list.routers || []).sort((a, b) => name(a).localeCompare(name(b)));
 
   const tbody = h("tbody");
   const search = h("input", { type: "search", placeholder: "Search brand, model, firmware, ISP or feature", "aria-label": "Search routers" });
@@ -28,14 +27,12 @@ export async function supportedView() {
     const q = search.value.trim().toLowerCase();
     const match = (r) => !q || haystack(r).includes(q);
     const shown = routers.filter(match);
-    const demo = examples.filter(match);
     const rows = shown.map(row);
     if (shown.length === 0) {
       rows.push(h("tr", {}, h("td", { class: "empty", colspan: 5 },
         routers.length === 0 ? "No routers are supported yet. " : "No router matches that search. ",
         h("a", { href: "#/add-router" }, "Add your router"))));
     }
-    rows.push(...demo.map(row));
     tbody.replaceChildren(...rows);
   };
   search.addEventListener("input", draw);
@@ -61,16 +58,13 @@ export async function supportedView() {
 
 function haystack(r) {
   const feats = capNames.filter(([id]) => r.caps[id] === "supported" || r.caps[id] === "partial").map(([, n]) => n);
-  return [r.vendor, r.model, ...r.firmware, ...r.isps, ...feats, r.example ? "demo" : ""].join(" ").toLowerCase();
+  return [r.vendor, r.model, ...r.firmware, ...r.isps, ...feats].join(" ").toLowerCase();
 }
 
 function row(r) {
-  const [label, cls] = r.example ? ["Demo", "demo"] : badges[r.status] || badges.detected_only;
-  return h("tr", { class: r.example ? "example" : "" },
-    h("td", {},
-      h("strong", {}, r.vendor + " " + r.model),
-      r.example && h("div", { class: "sub" }, "Built-in demo, not a real router. ",
-        h("button", { class: "link-btn", type: "button", onclick: tryDemo }, "Try it"))),
+  const [label, cls] = badges[r.status] || badges.detected_only;
+  return h("tr", {},
+    h("td", {}, h("strong", {}, r.vendor + " " + r.model)),
     h("td", { class: "mono small" }, r.firmware.join(", ") || "-"),
     h("td", { class: "small" }, r.isps.join(", ") || "-"),
     h("td", {}, h("span", { class: "pill " + cls }, label)),
@@ -81,12 +75,3 @@ function row(r) {
     }))));
 }
 
-async function tryDemo() {
-  try {
-    await api("POST", "/mode", { mode: "demo", preset: "full" });
-    toast("Demo started. Sign in with admin / lanlord, or try guest mode.", "ok");
-    location.hash = "#/welcome";
-  } catch (err) {
-    toast(err.message, "bad");
-  }
-}

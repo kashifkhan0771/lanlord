@@ -51,15 +51,20 @@ func TestSaveListGet(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
-	_ = Save(ctx, db.DB, now, driver.CapSiteFilter, "first", []string{"a.com"})
-	_ = Save(ctx, db.DB, now, driver.CapDNS, "second", driver.DNSConfig{Mode: driver.DNSAuto})
+	_ = Save(ctx, db.DB, "r1", now, driver.CapSiteFilter, "first", []string{"a.com"})
+	_ = Save(ctx, db.DB, "r1", now, driver.CapDNS, "second", driver.DNSConfig{Mode: driver.DNSAuto})
+	_ = Save(ctx, db.DB, "r2", now, driver.CapDNS, "other router", driver.DNSConfig{Mode: driver.DNSAuto})
 
-	list, err := List(ctx, db.DB, 10)
+	list, err := List(ctx, db.DB, "r1", 10)
 	if err != nil || len(list) != 2 || list[0].Reason != "second" {
 		t.Fatalf("list = %+v, %v", list, err)
 	}
-	s, err := Get(ctx, db.DB, list[1].ID)
+	s, err := Get(ctx, db.DB, "r1", list[1].ID)
 	if err != nil || s.Cap != driver.CapSiteFilter || string(s.Data) != `["a.com"]` {
 		t.Errorf("get = %+v, %v", s, err)
+	}
+	// A snapshot of one router can never be read for, or restored onto, another.
+	if _, err := Get(ctx, db.DB, "r2", list[1].ID); err == nil {
+		t.Error("got r1's snapshot through r2")
 	}
 }

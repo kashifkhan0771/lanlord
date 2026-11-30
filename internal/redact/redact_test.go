@@ -29,6 +29,17 @@ func TestString(t *testing.T) {
 		{"link-local ipv6 kept", "fe80::1 on en0", "fe80::1 on en0"},
 		{"mac kept", "mac aa:bb:cc:dd:ee:ff", "mac aa:bb:cc:dd:ee:ff"},
 		{"time kept", "at 12:30:45", "at 12:30:45"},
+		{"subnet mask kept", "mask 255.255.255.0 and 255.255.0.0", "mask 255.255.255.0 and 255.255.0.0"},
+		{"tr-069 pair", "<ParaName>KeyPassphrase</ParaName><ParaValue>c2VjcmV0==</ParaValue><ParaName>ESSID</ParaName><ParaValue>home</ParaValue>",
+			"<ParaName>KeyPassphrase</ParaName><ParaValue>REDACTED</ParaValue><ParaName>ESSID</ParaName><ParaValue>home</ParaValue>"},
+		{"tr-069 serial", "<ParaName>SerialNumber</ParaName><ParaValue>SN00000001</ParaValue>", "<ParaName>SerialNumber</ParaName><ParaValue>REDACTED</ParaValue>"},
+		{"xml element", "<WPAKey>wifi pass</WPAKey><Model>F1611A</Model>", "<WPAKey>REDACTED</WPAKey><Model>F1611A</Model>"},
+		{"hidden input", `<input type="hidden" name="_sessionTOKEN" value="ab12"/><input name="lang" value="en">`,
+			`<input type="hidden" name="_sessionTOKEN" value="REDACTED"/><input name="lang" value="en">`},
+		{"empty input kept", `<input id="_sessionTOKEN" value=""/>`, `<input id="_sessionTOKEN" value=""/>`},
+		{"js hex token", `var _sessionTmpToken = "\x61\x62\x63";`, `var _sessionTmpToken = "REDACTED";`},
+		{"js single quotes", `csrf_token='abc'`, `csrf_token='REDACTED'`},
+		{"js not secret kept", `var title = "F1611A"; var tok = ""`, `var title = "F1611A"; var tok = ""`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

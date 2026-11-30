@@ -145,7 +145,7 @@ func TestRollbackKeepsLockoutProtection(t *testing.T) {
 	m := e.ready()
 	// A snapshot of an allowlist without this computer, e.g. set on the
 	// router by hand before Lanlord saw it.
-	_ = snapshot.Save(ctx, e.db.DB, e.clock, driver.CapMACFilter, "test",
+	_ = snapshot.Save(ctx, e.db.DB, m.routerKey(), e.clock, driver.CapMACFilter, "test",
 		driver.MACFilter{Mode: driver.MACFilterAllowlist, Entries: []string{"00:11:22:33:44:55"}})
 	if err := m.Rollback(ctx, latest(t, m, driver.CapMACFilter).ID); !errors.Is(err, ErrLockout) {
 		t.Errorf("err = %v, want ErrLockout", err)

@@ -118,7 +118,7 @@ func TestPingerOutages(t *testing.T) {
 	p, sp, clock := pingerEnv(t)
 	tick := func() {
 		t.Helper()
-		if err := p.Tick(ctx, "192.168.1.1"); err != nil {
+		if err := p.Tick(ctx, "r1", "192.168.1.1"); err != nil {
 			t.Fatal(err)
 		}
 		*clock = clock.Add(time.Minute)
@@ -127,7 +127,7 @@ func TestPingerOutages(t *testing.T) {
 	tick()
 	sp.internetDown = true
 	tick() // one failure is not an outage yet
-	if o, _ := Outages(ctx, p.DB, 10); len(o) != 0 {
+	if o, _ := Outages(ctx, p.DB, "r1", 10); len(o) != 0 {
 		t.Fatalf("outage after one failure: %+v", o)
 	}
 	tick()
@@ -139,7 +139,7 @@ func TestPingerOutages(t *testing.T) {
 	tick()
 	tick()
 
-	o, _ := Outages(ctx, p.DB, 10)
+	o, _ := Outages(ctx, p.DB, "r1", 10)
 	if len(o) != 2 {
 		t.Fatalf("outages = %+v, want 2", o)
 	}
@@ -151,13 +151,13 @@ func TestPingerOutages(t *testing.T) {
 		t.Errorf("router outage = %+v, want still open", router)
 	}
 
-	u, _ := UptimeSince(ctx, p.DB, clock.Add(-time.Hour))
+	u, _ := UptimeSince(ctx, p.DB, "r1", clock.Add(-time.Hour))
 	if u.Router == nil || *u.Router != 5.0/7*100 || u.Internet == nil {
 		t.Errorf("uptime = %+v", u)
 	}
 
 	var buf bytes.Buffer
-	if err := WriteCSV(ctx, p.DB, &buf, time.UTC); err != nil {
+	if err := WriteCSV(ctx, p.DB, "r1", &buf, time.UTC); err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
@@ -171,16 +171,16 @@ func TestPingerClosesStaleOutageAfterRestart(t *testing.T) {
 	p, sp, clock := pingerEnv(t)
 	sp.internetDown = true
 	for i := 0; i < 3; i++ {
-		_ = p.Tick(ctx, "192.168.1.1")
+		_ = p.Tick(ctx, "r1", "192.168.1.1")
 		*clock = clock.Add(time.Minute)
 	}
 	// Lanlord restarts much later with a working connection.
 	*clock = clock.Add(5 * time.Hour)
 	sp.internetDown = false
 	p2 := &Pinger{DB: p.DB, Prober: sp, Now: p.Now}
-	_ = p2.Tick(ctx, "192.168.1.1")
+	_ = p2.Tick(ctx, "r1", "192.168.1.1")
 
-	o, _ := Outages(ctx, p.DB, 10)
+	o, _ := Outages(ctx, p.DB, "r1", 10)
 	if len(o) != 1 || o[0].EndedAt == nil || o[0].EndedAt.Sub(o[0].StartedAt) != 2*time.Minute {
 		t.Errorf("stale outage = %+v, want closed at its last check", o)
 	}
@@ -189,9 +189,9 @@ func TestPingerClosesStaleOutageAfterRestart(t *testing.T) {
 func TestPingerPrunesOldChecks(t *testing.T) {
 	ctx := context.Background()
 	p, _, clock := pingerEnv(t)
-	_ = p.Tick(ctx, "192.168.1.1")
+	_ = p.Tick(ctx, "r1", "192.168.1.1")
 	*clock = clock.Add(8 * 24 * time.Hour)
-	_ = p.Tick(ctx, "192.168.1.1")
+	_ = p.Tick(ctx, "r1", "192.168.1.1")
 	var n int
 	_ = p.DB.QueryRow(`SELECT COUNT(*) FROM pings`).Scan(&n)
 	if n != 2 {
@@ -202,15 +202,45 @@ func TestPingerPrunesOldChecks(t *testing.T) {
 func TestHourly(t *testing.T) {
 	ctx := context.Background()
 	p, sp, clock := pingerEnv(t)
-	_ = p.Tick(ctx, "192.168.1.1") // 2 good checks at 12:00
+	_ = p.Tick(ctx, "r1", "192.168.1.1") // 2 good checks at 12:00
 	sp.internetDown = true
 	*clock = clock.Add(time.Hour)
-	_ = p.Tick(ctx, "192.168.1.1") // router good, internet bad at 13:00
-	hours, err := Hourly(ctx, p.DB, *clock)
+	_ = p.Tick(ctx, "r1", "192.168.1.1") // router good, internet bad at 13:00
+	hours, err := Hourly(ctx, p.DB, "r1", *clock)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(hours) != 24 || hours[23].OK == nil || *hours[23].OK != 50 || *hours[22].OK != 100 || hours[0].OK != nil {
 		t.Errorf("last hours = %+v %+v, first = %+v", hours[22], hours[23], hours[0])
+	}
+}
+
+func TestPingerKeepsRoutersApart(t *testing.T) {
+	ctx := context.Background()
+	p, sp, clock := pingerEnv(t)
+	tick := func(key string) {
+		t.Helper()
+		if err := p.Tick(ctx, key, "192.168.1.1"); err != nil {
+			t.Fatal(err)
+		}
+		*clock = clock.Add(time.Minute)
+	}
+	sp.internetDown = true
+	tick("r1")
+	tick("r1") // outage opens on r1
+	tick("r1")
+	// This computer moves to another network that works.
+	sp.internetDown = false
+	tick("r2")
+
+	if o, _ := Outages(ctx, p.DB, "r2", 10); len(o) != 0 {
+		t.Errorf("r2 outages = %+v, want none from r1", o)
+	}
+	o, _ := Outages(ctx, p.DB, "r1", 10)
+	if len(o) != 1 || o[0].EndedAt == nil || o[0].EndedAt.Sub(o[0].StartedAt) != 2*time.Minute {
+		t.Errorf("r1 outage = %+v, want closed at its last check when leaving", o)
+	}
+	if u, _ := UptimeSince(ctx, p.DB, "r2", clock.Add(-time.Hour)); u.Checks != 1 || *u.Internet != 100 {
+		t.Errorf("r2 uptime = %+v, want only its own good check", u)
 	}
 }

@@ -1,3 +1,5 @@
+import { icon } from "./icons.js";
+
 // h builds a DOM element. Text always goes in as text nodes, never as HTML,
 // because device names come from the network and cannot be trusted.
 export function h(tag, attrs = {}, ...children) {
@@ -15,6 +17,24 @@ export function h(tag, attrs = {}, ...children) {
     el.append(c instanceof Node ? c : document.createTextNode(String(c)));
   }
   return el;
+}
+
+// passwordField wraps a password input with a button that shows or hides
+// what was typed.
+export function passwordField(input) {
+  const toggle = h("button", { class: "pw-toggle", type: "button", "aria-label": "Show password", "aria-pressed": "false", title: "Show password" }, icon("eye", 18));
+  toggle.addEventListener("click", () => {
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    const label = show ? "Hide password" : "Show password";
+    toggle.setAttribute("aria-label", label);
+    toggle.setAttribute("aria-pressed", String(show));
+    toggle.title = label;
+    toggle.replaceChildren(icon(show ? "eyeOff" : "eye", 18));
+    input.focus();
+  });
+  if (input.disabled) toggle.disabled = true;
+  return h("span", { class: "pw-field" }, input, toggle);
 }
 
 let toastTimer;

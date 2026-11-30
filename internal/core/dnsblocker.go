@@ -85,14 +85,14 @@ func (m *Manager) SetPreset(ctx context.Context, id string) (CategoryState, erro
 			}
 		}
 
-		if err := snapshot.Save(ctx, m.opts.DB, m.now(), driver.CapDNS, "category blocker "+id, cur); err != nil {
+		if err := snapshot.Save(ctx, m.opts.DB, m.routerKey(), m.now(), driver.CapDNS, "category blocker "+id, cur); err != nil {
 			return err
 		}
 		if err := dc.SetDNS(ctx, target); err != nil {
 			return err
 		}
 		if id == PresetOff {
-			if _, err := m.opts.DB.ExecContext(ctx, `DELETE FROM dns_original`); err != nil {
+			if _, err := m.opts.DB.ExecContext(ctx, `DELETE FROM dns_original WHERE router_key = ?`, m.routerKey()); err != nil {
 				return err
 			}
 		}
@@ -159,7 +159,7 @@ func (m *Manager) categoryState(ctx context.Context, cur driver.DNSConfig) (Cate
 func (m *Manager) loadOriginalDNS(ctx context.Context) (driver.DNSConfig, bool, error) {
 	var c driver.DNSConfig
 	var data string
-	err := m.opts.DB.QueryRowContext(ctx, `SELECT config FROM dns_original WHERE id = 1`).Scan(&data)
+	err := m.opts.DB.QueryRowContext(ctx, `SELECT config FROM dns_original WHERE router_key = ?`, m.routerKey()).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, false, nil
 	}
@@ -175,7 +175,7 @@ func (m *Manager) saveOriginalDNS(ctx context.Context, c driver.DNSConfig) error
 	if err != nil {
 		return err
 	}
-	_, err = m.opts.DB.ExecContext(ctx, `INSERT INTO dns_original (id, config, saved_at) VALUES (1, ?, ?)`,
-		string(b), m.now().Format(time.RFC3339))
+	_, err = m.opts.DB.ExecContext(ctx, `INSERT INTO dns_original (router_key, config, saved_at) VALUES (?, ?, ?)`,
+		m.routerKey(), string(b), m.now().Format(time.RFC3339))
 	return err
 }

@@ -51,9 +51,9 @@ func (m *Manager) Block(ctx context.Context, mac string, d time.Duration) error 
 		until = m.now().Add(d).Format(time.RFC3339)
 	}
 	_, err = m.opts.DB.ExecContext(ctx, `
-		INSERT INTO blocks (mac, until, created_at) VALUES (?, ?, ?)
-		ON CONFLICT(mac) DO UPDATE SET until = excluded.until`,
-		mac, until, m.now().Format(time.RFC3339))
+		INSERT INTO blocks (router_key, mac, until, created_at) VALUES (?, ?, ?, ?)
+		ON CONFLICT(router_key, mac) DO UPDATE SET until = excluded.until`,
+		m.routerKey(), mac, until, m.now().Format(time.RFC3339))
 	m.markStale()
 	return err
 }
@@ -80,17 +80,19 @@ func (m *Manager) Unblock(ctx context.Context, mac string) error {
 	if err != nil {
 		return err
 	}
-	_, err = m.opts.DB.ExecContext(ctx, `DELETE FROM blocks WHERE mac = ?`, mac)
+	_, err = m.opts.DB.ExecContext(ctx, `DELETE FROM blocks WHERE router_key = ? AND mac = ?`, m.routerKey(), mac)
 	m.markStale()
 	return err
 }
 
-// ExpireBlocks ends timed blocks whose time is up. Blocks live in the
-// database, so they still end after Lanlord restarts. A block that fails to
-// end is tried again on the next call.
+// ExpireBlocks ends the current router's timed blocks whose time is up.
+// Blocks live in the database, so they still end after Lanlord restarts,
+// or once this computer is back on the router that has them. A block that
+// fails to end is tried again on the next call.
 func (m *Manager) ExpireBlocks(ctx context.Context) error {
 	rows, err := m.opts.DB.QueryContext(ctx,
-		`SELECT mac FROM blocks WHERE until IS NOT NULL AND until <= ?`, m.now().Format(time.RFC3339))
+		`SELECT mac FROM blocks WHERE router_key = ? AND until IS NOT NULL AND until <= ?`,
+		m.routerKey(), m.now().Format(time.RFC3339))
 	if err != nil {
 		return err
 	}
@@ -131,7 +133,7 @@ func (m *Manager) snapshotBlocks(ctx context.Context, r driver.Router, reason st
 		return err
 	}
 	data["blocks"] = blocks
-	return snapshot.Save(ctx, m.opts.DB, m.now(), driver.CapBlockDevice, reason, data)
+	return snapshot.Save(ctx, m.opts.DB, m.routerKey(), m.now(), driver.CapBlockDevice, reason, data)
 }
 
 type blockRow struct {
@@ -140,7 +142,7 @@ type blockRow struct {
 }
 
 func (m *Manager) blockRows(ctx context.Context) ([]blockRow, error) {
-	rows, err := m.opts.DB.QueryContext(ctx, `SELECT mac, until FROM blocks ORDER BY mac`)
+	rows, err := m.opts.DB.QueryContext(ctx, `SELECT mac, until FROM blocks WHERE router_key = ? ORDER BY mac`, m.routerKey())
 	if err != nil {
 		return nil, err
 	}

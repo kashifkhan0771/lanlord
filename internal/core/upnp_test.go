@@ -37,7 +37,7 @@ func TestUPnPNamesDevicesAndFeedsSecurity(t *testing.T) {
 	m.mu.Lock()
 	m.fp = nil // take the fingerprint above
 	m.mu.Unlock()
-	if _, err := e.db.DB.Exec(`INSERT INTO devices (mac, name, ip, hostname, conn, first_seen, last_seen) VALUES ('aa:bb:cc:00:00:01', 'Living room Xbox', '192.168.1.17', '', '', '2026-11-30T00:00:00Z', '2026-11-30T00:00:00Z')`); err != nil {
+	if _, err := e.db.DB.Exec(`INSERT INTO devices (router_key, mac, name, ip, hostname, conn, first_seen, last_seen) VALUES (?, 'aa:bb:cc:00:00:01', 'Living room Xbox', '192.168.1.17', '', '', '2026-11-30T00:00:00Z', '2026-11-30T00:00:00Z')`, m.routerKey()); err != nil {
 		t.Fatal(err)
 	}
 

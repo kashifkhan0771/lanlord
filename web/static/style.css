@@ -217,6 +217,16 @@ input, select {
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 input::placeholder { color: var(--faint); }
+.pw-field { position: relative; display: grid; }
+.pw-field input { padding-right: 44px; }
+.pw-toggle {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  display: grid; place-items: center; width: 36px; height: 36px;
+  background: none; border: 0; border-radius: var(--radius-sm); color: var(--muted); cursor: pointer;
+}
+.pw-toggle:hover { color: var(--text); }
+.pw-toggle:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(167, 139, 250, 0.35); color: var(--text); }
+.pw-toggle:disabled { opacity: 0.5; cursor: not-allowed; }
 input:hover, select:hover { border-color: #3b3456; }
 input:focus, select:focus { outline: none; border-color: #a78bfa; box-shadow: 0 0 0 4px rgba(167, 139, 250, 0.18); }
 input:disabled, select:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -564,8 +574,6 @@ input.name::placeholder { color: var(--text); opacity: 0.8; }
 .cap-chip.supported { background: var(--ok-soft); color: var(--ok); }
 .cap-chip.partial { background: var(--warn-soft); color: var(--warn); }
 .add-router > input[type="search"] { width: 100%; }
-.pill.demo { background: linear-gradient(135deg, rgba(139, 92, 246, 0.3), rgba(251, 146, 60, 0.25)); color: #f5d0fe; }
-.router-row.example { border-style: dashed; border-color: rgba(167, 139, 250, 0.3); }
 .btn.try { margin-top: 14px; }
 .supported-list + .section-title { margin: 12px 0 0; }
 
@@ -583,7 +591,6 @@ input.name::placeholder { color: var(--text); opacity: 0.8; }
 .supported-table td { vertical-align: top; }
 .supported-table td:first-child { min-width: 200px; }
 .supported-table .cap-chips { margin-top: 0; }
-.supported-table tr.example td { background: rgba(139, 92, 246, 0.05); }
 .legend-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .link-btn { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); font-weight: 600; cursor: pointer; }
 .link-btn:hover { text-decoration: underline; }

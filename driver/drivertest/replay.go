@@ -22,8 +22,10 @@ import (
 // Replay serves the entries of the HAR file at path until the test ends.
 //
 // A request is matched by method and path plus query. If no entry has the
-// same query (pages often add a random cache buster), it is matched by
-// method and path alone. When the same request was recorded more than once,
+// same query, it is matched again without jQuery's "_" cache buster
+// parameter, which routers that route on the query (for example
+// "/?_type=menuData&_tag=...&_=1700000000000") need. Failing that, it is
+// matched by method and path alone. When the same request was recorded more than once,
 // the answers come back in recorded order and the last one repeats. A
 // request that matches nothing gets 404 and fails the test, since a driver
 // must never call an endpoint that was not captured.
@@ -39,14 +41,15 @@ func Replay(t testing.TB, path string) *httptest.Server {
 		t.Fatal(err)
 	}
 
-	r := &replayer{t: t, exact: map[string][]har.Entry{}, loose: map[string][]har.Entry{}}
+	r := &replayer{t: t, exact: map[string][]har.Entry{}, noBuster: map[string][]har.Entry{}, loose: map[string][]har.Entry{}}
 	for _, e := range h.Log.Entries {
 		u, err := url.Parse(e.Request.URL)
 		if err != nil {
 			t.Fatalf("bad URL in %s: %v", path, err)
 		}
-		r.exact[e.Request.Method+" "+u.RequestURI()] = append(r.exact[e.Request.Method+" "+u.RequestURI()], e)
-		r.loose[e.Request.Method+" "+u.Path] = append(r.loose[e.Request.Method+" "+u.Path], e)
+		r.exact[exactKey(e.Request.Method, u)] = append(r.exact[exactKey(e.Request.Method, u)], e)
+		r.noBuster[noBusterKey(e.Request.Method, u)] = append(r.noBuster[noBusterKey(e.Request.Method, u)], e)
+		r.loose[looseKey(e.Request.Method, u)] = append(r.loose[looseKey(e.Request.Method, u)], e)
 	}
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
@@ -54,10 +57,22 @@ func Replay(t testing.TB, path string) *httptest.Server {
 }
 
 type replayer struct {
-	t     testing.TB
-	mu    sync.Mutex
-	exact map[string][]har.Entry
-	loose map[string][]har.Entry
+	t        testing.TB
+	mu       sync.Mutex
+	exact    map[string][]har.Entry
+	noBuster map[string][]har.Entry
+	loose    map[string][]har.Entry
+}
+
+func exactKey(method string, u *url.URL) string { return method + " " + u.RequestURI() }
+func looseKey(method string, u *url.URL) string { return method + " " + u.Path }
+
+// noBusterKey is the path and query without the "_" parameter. Encode sorts
+// the parameters, so their order does not matter either.
+func noBusterKey(method string, u *url.URL) string {
+	q := u.Query()
+	q.Del("_")
+	return method + " " + u.Path + "?" + q.Encode()
 }
 
 func (r *replayer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
@@ -97,8 +112,9 @@ func (r *replayer) next(req *http.Request) (har.Entry, bool) {
 		set map[string][]har.Entry
 		key string
 	}{
-		{r.exact, req.Method + " " + req.URL.RequestURI()},
-		{r.loose, req.Method + " " + req.URL.Path},
+		{r.exact, exactKey(req.Method, req.URL)},
+		{r.noBuster, noBusterKey(req.Method, req.URL)},
+		{r.loose, looseKey(req.Method, req.URL)},
 	} {
 		list := m.set[m.key]
 		if len(list) == 0 {

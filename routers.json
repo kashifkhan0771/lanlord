@@ -1,28 +1,30 @@
 {
   "routers": [
     {
-      "driver": "fake",
-      "vendor": "Lanlord",
-      "model": "Fake Router FR-1",
+      "driver": "zte",
+      "vendor": "ZTE",
+      "model": "F1611A",
       "firmware": [
-        "1.0.0"
+        "V1.0.11P2N10"
       ],
-      "isps": [],
+      "isps": [
+        "PTCL"
+      ],
       "status": "experimental",
+      "last_check": "2026-11-30",
       "caps": {
         "bandwidth": "unsupported",
-        "block_device": "supported",
-        "config_backup": "supported",
+        "block_device": "unsupported",
+        "config_backup": "unsupported",
         "devices": "supported",
-        "dns": "supported",
-        "guest_wifi": "supported",
-        "mac_filter": "supported",
-        "reboot": "supported",
-        "security": "supported",
-        "site_filter": "supported",
-        "wifi": "supported"
-      },
-      "example": true
+        "dns": "unsupported",
+        "guest_wifi": "unsupported",
+        "mac_filter": "unsupported",
+        "reboot": "unsupported",
+        "security": "unsupported",
+        "site_filter": "unsupported",
+        "wifi": "unsupported"
+      }
     }
   ]
 }

@@ -43,6 +43,7 @@ Every driver implements `driver.Router` from `driver/driver.go`:
 type Router interface {
 	Meta() Meta
 	Detect(fp Fingerprint) float64
+	SetHost(host string)
 	Login(ctx context.Context, creds Credentials) error
 	Logout(ctx context.Context) error
 	Info(ctx context.Context) (RouterInfo, error)
@@ -56,6 +57,9 @@ type Router interface {
   model and the gateway MAC vendor. Combine several clues: a title alone is
   weak, a title plus a script name plus a form field is strong. Scores below
   `detect.MinScore` (0.5) do not count as a match.
+- **SetHost** gives the driver the router's address, an IP or hostname that
+  may carry a port. The core calls it after picking the driver and before
+  every login. Create the driver's `driver.Client` here.
 - **Login** runs once. Lanlord never retries a failed login, because many
   routers lock the admin account after a few wrong tries. Return an error
   wrapping the cause when the router refuses the password.
@@ -91,9 +95,8 @@ Use `driver.NewClient(host)` for every request. It only connects to that
 host, follows redirects only within it, accepts the router's self-signed
 certificate, keeps cookies, and has timeouts. Never use `http.DefaultClient`.
 
-Open question: the `Router` interface does not yet pass the router's address
-to the driver. The first real driver will settle how, most likely by passing
-it in. Until then, check with a maintainer before you pick a way.
+Build the client in `SetHost`, from the host without its port. The ZTE
+driver in `drivers/zte` is a complete real example.
 
 ## 6. Replay tests
 
@@ -107,7 +110,9 @@ func TestLogin(t *testing.T) {
 }
 ```
 
-`Replay` answers each request with the recorded response. A request that is
+`Replay` answers each request with the recorded response. It ignores
+jQuery's `_` cache buster parameter, so a driver can send a fresh timestamp
+like the router's pages do. A request that is
 not in the capture fails the test, which is how the "never guess" rule is
 enforced. Test every capability you implement this way.
 

@@ -66,6 +66,18 @@ func TestSpeedTestConsentAndHistory(t *testing.T) {
 	if len(h) != 1 {
 		t.Errorf("history = %+v, want only the good run", h)
 	}
+
+	// Another router's tests, and old ones from before tests had a router,
+	// do not show.
+	for _, key := range []string{"aa:bb:cc:dd:ee:ff", ""} {
+		if _, err := m.opts.DB.Exec(`INSERT INTO speedtests (router_key, created_at, download_mbps, upload_mbps, latency_ms)
+			VALUES (?, '2026-11-30T08:00:00Z', 5, 5, 5)`, key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if h, _ := m.SpeedHistory(ctx, 10); len(h) != 1 || h[0].DownloadMbps != 100 {
+		t.Errorf("history = %+v, want only this router's run", h)
+	}
 }
 
 func TestSpeedTestUnavailable(t *testing.T) {

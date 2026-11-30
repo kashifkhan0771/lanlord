@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -52,8 +53,9 @@ type Options struct {
 	DB *sql.DB
 	// Drivers are the candidates for detection.
 	Drivers []driver.Router
-	// Locate returns the gateway IP and MAC cheaply, without fingerprinting.
-	Locate func(ctx context.Context) (ip, mac string, err error)
+	// Locate finds the router cheaply, without full fingerprinting. Its Key
+	// files the router's data, so one network's data never shows on another.
+	Locate func(ctx context.Context) (discovery.Router, error)
 	// Fingerprint collects every clue about the router (slow, a few seconds).
 	Fingerprint func(ctx context.Context) (driver.Fingerprint, error)
 	// HostMAC returns this computer's MAC on the gateway's subnet.
@@ -164,19 +166,28 @@ func (m *Manager) Status() Status {
 // Start finds the router. A router we set up before is reused without
 // fingerprinting, and its saved password is tried once to refresh the
 // profile. Anything else goes through full detection.
+//
+// It is also called again when the network changes, so it forgets
+// everything it held about the previous router first.
 func (m *Manager) Start(ctx context.Context) {
-	ip, mac, err := m.opts.Locate(ctx)
+	r, err := m.opts.Locate(ctx)
 	if err != nil {
 		m.setState(StateNoGateway, err)
 		return
 	}
-	host, _ := m.opts.HostMAC(ip)
+	host, _ := m.opts.HostMAC(r.IP)
 
 	m.mu.Lock()
-	m.gatewayIP, m.gatewayMAC, m.hostMAC = ip, mac, host
-	m.key = routerKey(ip, mac)
+	m.router, m.profile, m.fp, m.certHash = nil, nil, nil, ""
+	m.live, m.refreshed, m.lastCapture = nil, time.Time{}, nil
+	m.speed.Last, m.speed.Error = nil, ""
+	m.gatewayIP, m.gatewayMAC, m.hostMAC = r.IP, r.MAC, host
+	m.key = r.Key()
 	m.mu.Unlock()
 
+	if err := m.adoptKey(ctx, "ip:"+r.IP, r); err != nil {
+		slog.Warn("could not move the saved router to its new id", "err", err)
+	}
 	if m.startSaved(ctx) {
 		return
 	}
@@ -194,6 +205,7 @@ func (m *Manager) startSaved(ctx context.Context) bool {
 		return false // driver was removed, detect again
 	}
 	m.mu.Lock()
+	r.SetHost(m.gatewayIP)
 	m.router, m.profile = r, &saved
 	m.mu.Unlock()
 
@@ -230,6 +242,7 @@ func (m *Manager) Detect(ctx context.Context) {
 		m.profile = &p
 		m.state, m.err = StateGeneric, ""
 	} else {
+		best.SetHost(m.gatewayIP)
 		meta := best.Meta()
 		m.profile = &driver.Profile{
 			DriverID:   meta.ID,
@@ -414,15 +427,6 @@ func (m *Manager) findDriver(id string) driver.Router {
 
 func (m *Manager) now() time.Time { return m.opts.Now().UTC() }
 
-// routerKey identifies a router. The MAC survives DHCP and IP changes, the
-// IP is a fallback for when the OS hides the ARP table.
-func routerKey(ip, mac string) string {
-	if mac != "" {
-		return mac
-	}
-	return "ip:" + ip
-}
-
 // guestProfile shows what the driver could do once unlocked, but lists
 // devices from the ARP table, the only thing readable without a login.
 func guestProfile(meta driver.Meta, cur *driver.Profile) driver.Profile {
@@ -453,11 +457,78 @@ func genericProfile() driver.Profile {
 	return driver.Profile{DriverID: "generic", Caps: caps}
 }
 
-// Credentials are stored in the keychain under the router key.
-func (m *Manager) credAccount() string {
+// routerTables have a router_key column naming the router a row belongs to.
+var routerTables = []string{
+	"devices", "blocks", "alerts", "snapshots", "backups", "dns_original",
+	"speedtests", "pings", "outages",
+}
+
+// adoptKey moves a router saved under old, an id from before routers were
+// told apart by their login page, to the current key: its profile, its
+// data and its keychain password. It does nothing when the current key is
+// already saved, nothing is saved under old, or the saved router used a
+// different driver than this login page matches, since then old was some
+// other router at the same address and its password must not be tried here.
+func (m *Manager) adoptKey(ctx context.Context, old string, r discovery.Router) error {
+	key := m.routerKey()
+	if key == old {
+		return nil
+	}
+	var savedDriver string
+	err := m.opts.DB.QueryRowContext(ctx, `SELECT driver_id FROM routers WHERE key = ?`, old).Scan(&savedDriver)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	best, _ := detect.Best(driver.Fingerprint{GatewayIP: r.IP, Web: r.Web}, m.opts.Drivers)
+	if best == nil || best.Meta().ID != savedDriver {
+		return nil
+	}
+	tx, err := m.opts.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM routers WHERE key = ?`, key).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE routers SET key = ? WHERE key = ?`, key, old)
+	if err != nil {
+		return err
+	}
+	if moved, _ := res.RowsAffected(); moved == 0 {
+		return nil
+	}
+	for _, t := range routerTables {
+		if _, err := tx.ExecContext(ctx, `UPDATE `+t+` SET router_key = ? WHERE router_key = ?`, key, old); err != nil {
+			return err
+		}
+	}
+	if secret, err := m.opts.Secrets.Get("router:" + old); err == nil {
+		if err := m.opts.Secrets.Set("router:"+key, secret); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	_ = m.opts.Secrets.Delete("router:" + old)
+	return nil
+}
+
+// routerKey returns the key of the router this computer is connected to.
+func (m *Manager) routerKey() string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return "router:" + m.key
+	return m.key
+}
+
+// Credentials are stored in the keychain under the router key.
+func (m *Manager) credAccount() string {
+	return "router:" + m.routerKey()
 }
 
 func (m *Manager) loadCreds() (driver.Credentials, error) {

@@ -84,7 +84,7 @@ func (m *Manager) SetMACFilter(ctx context.Context, f driver.MACFilter, confirm 
 		if f.Mode == driver.MACFilterAllowlist && cur.Mode != driver.MACFilterAllowlist && !confirm {
 			return ErrConfirm
 		}
-		if err := snapshot.Save(ctx, m.opts.DB, m.now(), driver.CapMACFilter, "set MAC filter", cur); err != nil {
+		if err := snapshot.Save(ctx, m.opts.DB, m.routerKey(), m.now(), driver.CapMACFilter, "set MAC filter", cur); err != nil {
 			return err
 		}
 		return mf.SetMACFilter(ctx, f)

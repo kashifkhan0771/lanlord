@@ -141,6 +141,84 @@ var migrations = []string{
 		created_at   TEXT NOT NULL
 	);
 	`,
+
+	// 6: tie speed tests and health checks to the router they ran through
+	// (the routers.key), so another network's history does not show. Rows
+	// from before keep '' and are not shown, since their network is unknown.
+	`
+	ALTER TABLE speedtests ADD COLUMN router_key TEXT NOT NULL DEFAULT '';
+	ALTER TABLE pings ADD COLUMN router_key TEXT NOT NULL DEFAULT '';
+	ALTER TABLE outages ADD COLUMN router_key TEXT NOT NULL DEFAULT '';
+	CREATE INDEX pings_router_created ON pings (router_key, created_at);
+	`,
+
+	// 7: tie everything else read from or done to a router to its key, so
+	// one network's devices, blocks, alerts, snapshots, backups and DNS
+	// never show on another. Rows from before go to the router when only
+	// one was ever set up; otherwise they keep '' and stay hidden. Speed
+	// tests and checks from before migration 6 are deleted, since their
+	// network is unknown. Groups and schedules are the user's own labels
+	// and stay shared.
+	`
+	DELETE FROM speedtests WHERE router_key = '';
+	DELETE FROM pings WHERE router_key = '';
+	DELETE FROM outages WHERE router_key = '';
+
+	CREATE TEMP TABLE only_router AS
+		SELECT key FROM routers WHERE (SELECT COUNT(*) FROM routers) = 1;
+
+	CREATE TABLE devices_new (
+		router_key TEXT NOT NULL,
+		mac        TEXT NOT NULL,
+		name       TEXT NOT NULL DEFAULT '',
+		group_name TEXT REFERENCES groups(name) ON UPDATE CASCADE ON DELETE SET NULL,
+		ip         TEXT NOT NULL DEFAULT '',
+		hostname   TEXT NOT NULL DEFAULT '',
+		conn       TEXT NOT NULL DEFAULT '',
+		first_seen TEXT NOT NULL,
+		last_seen  TEXT NOT NULL,
+		PRIMARY KEY (router_key, mac)
+	);
+	INSERT INTO devices_new (router_key, mac, name, group_name, ip, hostname, conn, first_seen, last_seen)
+		SELECT COALESCE((SELECT key FROM only_router), ''), mac, name, group_name, ip, hostname, conn, first_seen, last_seen
+		FROM devices;
+	DROP TABLE devices;
+	ALTER TABLE devices_new RENAME TO devices;
+
+	CREATE TABLE blocks_new (
+		router_key TEXT NOT NULL,
+		mac        TEXT NOT NULL,
+		until      TEXT,
+		created_at TEXT NOT NULL,
+		PRIMARY KEY (router_key, mac)
+	);
+	INSERT INTO blocks_new (router_key, mac, until, created_at)
+		SELECT COALESCE((SELECT key FROM only_router), ''), mac, until, created_at FROM blocks;
+	DROP TABLE blocks;
+	ALTER TABLE blocks_new RENAME TO blocks;
+
+	CREATE TABLE dns_original_new (
+		router_key TEXT PRIMARY KEY,
+		config     TEXT NOT NULL,
+		saved_at   TEXT NOT NULL
+	);
+	INSERT INTO dns_original_new (router_key, config, saved_at)
+		SELECT COALESCE((SELECT key FROM only_router), ''), config, saved_at FROM dns_original;
+	DROP TABLE dns_original;
+	ALTER TABLE dns_original_new RENAME TO dns_original;
+
+	ALTER TABLE alerts ADD COLUMN router_key TEXT NOT NULL DEFAULT '';
+	ALTER TABLE snapshots ADD COLUMN router_key TEXT NOT NULL DEFAULT '';
+	ALTER TABLE backups ADD COLUMN router_key TEXT NOT NULL DEFAULT '';
+	UPDATE alerts SET router_key = COALESCE((SELECT key FROM only_router), '');
+	UPDATE snapshots SET router_key = COALESCE((SELECT key FROM only_router), '');
+	UPDATE backups SET router_key = COALESCE((SELECT key FROM only_router), '');
+	CREATE INDEX alerts_router ON alerts (router_key, id);
+	CREATE INDEX snapshots_router ON snapshots (router_key, id);
+	CREATE INDEX backups_router ON backups (router_key, id);
+
+	DROP TABLE only_router;
+	`,
 }
 
 // Store wraps the database handle.

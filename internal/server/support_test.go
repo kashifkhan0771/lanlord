@@ -70,12 +70,9 @@ func TestSupportedAPI(t *testing.T) {
 		t.Fatalf("status %d, %+v", code, l)
 	}
 	for _, e := range l.Routers {
-		if e.Driver == "fake" && !e.Example {
-			t.Error("the fake driver may only appear as the marked example")
+		if e.Driver == "fake" {
+			t.Error("the fake driver must not be listed as a supported router")
 		}
-	}
-	if n := len(l.Routers); n == 0 || !l.Routers[n-1].Example {
-		t.Errorf("want the demo example last, got %+v", l.Routers)
 	}
 }
 

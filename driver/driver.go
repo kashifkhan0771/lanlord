@@ -15,6 +15,10 @@ type Router interface {
 	// Detect scores how well fp matches this driver, from 0 to 1.
 	// It must not log in or send anything to the router.
 	Detect(fp Fingerprint) float64
+	// SetHost gives the driver the router's address (an IP or hostname,
+	// optionally with a port). The core calls it after picking the driver
+	// and before Login, and again whenever the address changes.
+	SetHost(host string)
 	// Login authenticates once. Callers never retry on failure, because many
 	// routers lock the admin account after a few bad attempts.
 	Login(ctx context.Context, creds Credentials) error

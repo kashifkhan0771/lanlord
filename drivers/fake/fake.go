@@ -94,6 +94,10 @@ func (r *Router) LoginAttempts() int {
 	return r.loginAttempts
 }
 
+// SetHost implements driver.Router. The fake router keeps its state in
+// memory, so it has no address to use.
+func (r *Router) SetHost(string) {}
+
 // Meta implements driver.Router.
 func (r *Router) Meta() driver.Meta {
 	return driver.Meta{

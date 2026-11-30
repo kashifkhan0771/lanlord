@@ -266,8 +266,8 @@ func (m *Manager) runSchedules(ctx context.Context) {
 func (m *Manager) applyWindow(ctx context.Context, s Schedule, w window, now time.Time) error {
 	rows, err := m.opts.DB.QueryContext(ctx, `
 		SELECT d.mac, b.mac IS NOT NULL, b.until
-		FROM devices d LEFT JOIN blocks b ON b.mac = d.mac
-		WHERE d.group_name = ?`, s.Group)
+		FROM devices d LEFT JOIN blocks b ON b.router_key = d.router_key AND b.mac = d.mac
+		WHERE d.router_key = ? AND d.group_name = ?`, m.routerKey(), s.Group)
 	if err != nil {
 		return err
 	}

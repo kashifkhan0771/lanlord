@@ -6,3 +6,5 @@
 package all
 
 //go:generate go run ../../tools/gen-supported -out ../..
+
+import _ "github.com/kashifkhan0771/lanlord/drivers/zte"

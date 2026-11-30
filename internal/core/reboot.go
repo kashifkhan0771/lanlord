@@ -90,8 +90,8 @@ func (m *Manager) Reboot(ctx context.Context) error {
 		return err
 	}
 	m.markStale()
-	_, err = m.opts.DB.ExecContext(ctx, `INSERT INTO alerts (kind, mac, message, created_at) VALUES ('reboot', '', ?, ?)`,
-		"Router restarted by Lanlord", m.now().Format(time.RFC3339))
+	_, err = m.opts.DB.ExecContext(ctx, `INSERT INTO alerts (router_key, kind, mac, message, created_at) VALUES (?, 'reboot', '', ?, ?)`,
+		m.routerKey(), "Router restarted by Lanlord", m.now().Format(time.RFC3339))
 	return err
 }
 

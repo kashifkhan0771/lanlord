@@ -64,7 +64,7 @@ func (m *Manager) AddSite(ctx context.Context, input string) (SiteFilterView, er
 			view = m.siteView(cur) // already blocked
 			return nil
 		}
-		if err := snapshot.Save(ctx, m.opts.DB, m.now(), driver.CapSiteFilter, "block site "+base, cur); err != nil {
+		if err := snapshot.Save(ctx, m.opts.DB, m.routerKey(), m.now(), driver.CapSiteFilter, "block site "+base, cur); err != nil {
 			return err
 		}
 		if err := sf.SetSiteFilter(ctx, next); err != nil {
@@ -97,7 +97,7 @@ func (m *Manager) RemoveSite(ctx context.Context, domain string) (SiteFilterView
 		if len(next) == len(cur) {
 			return ErrNotFound
 		}
-		if err := snapshot.Save(ctx, m.opts.DB, m.now(), driver.CapSiteFilter, "unblock site "+base, cur); err != nil {
+		if err := snapshot.Save(ctx, m.opts.DB, m.routerKey(), m.now(), driver.CapSiteFilter, "unblock site "+base, cur); err != nil {
 			return err
 		}
 		if err := sf.SetSiteFilter(ctx, next); err != nil {

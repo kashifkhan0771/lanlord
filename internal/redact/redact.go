@@ -26,8 +26,21 @@ var (
 	jsonStringRe = regexp.MustCompile(`"([^"\\]+)"(\s*:\s*)"((?:[^"\\]|\\.)*)"`)
 	// "key": 12345 pairs, since some routers send serials or pins as numbers.
 	jsonNumberRe = regexp.MustCompile(`"([^"\\]+)"(\s*:\s*)(-?[0-9][0-9.]*)`)
-	ipv4Re       = regexp.MustCompile(`\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b`)
-	ipv6Re       = regexp.MustCompile(`[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}`)
+	// name = "value" assignments in JavaScript, such as
+	// var _sessionTmpToken = "\x61\x62...". The value may be hex escaped.
+	jsAssignRe = regexp.MustCompile(`\b([A-Za-z_$][A-Za-z0-9_$]*)(\s*=\s*)(["'])((?:\\.|[^"'\\\n])*)(["'])`)
+	// TR-069 style XML pairs, as ZTE and others send them:
+	// <ParaName>KeyPassphrase</ParaName><ParaValue>...</ParaValue>.
+	paraRe = regexp.MustCompile(`(<ParaName>([^<]*)</ParaName>\s*<ParaValue>)([^<]*)(</ParaValue>)`)
+	// <Name>value</Name> XML elements without children.
+	xmlElemRe = regexp.MustCompile(`<([A-Za-z_][A-Za-z0-9_.\-]*)>([^<]+)</([A-Za-z_][A-Za-z0-9_.\-]*)>`)
+	// HTML input tags, whose value attribute often holds a CSRF or session
+	// token named by the name or id attribute.
+	inputRe     = regexp.MustCompile(`(?i)<input\b[^>]*>`)
+	inputNameRe = regexp.MustCompile(`(?i)\b(?:name|id)\s*=\s*["']([^"']*)["']`)
+	inputValRe  = regexp.MustCompile(`(?i)(\bvalue\s*=\s*)(["'])([^"']*)(["'])`)
+	ipv4Re      = regexp.MustCompile(`\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b`)
+	ipv6Re      = regexp.MustCompile(`[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}`)
 )
 
 // Parts of a field name that mean the value is secret. Matched against the
@@ -62,6 +75,43 @@ func IsSecretKey(name string) bool {
 
 // String redacts secret field values and public IP addresses in s.
 func String(s string) string {
+	s = paraRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := paraRe.FindStringSubmatch(m)
+		if !IsSecretKey(g[2]) || g[3] == "" {
+			return m
+		}
+		return g[1] + Mask + g[4]
+	})
+	s = xmlElemRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := xmlElemRe.FindStringSubmatch(m)
+		if g[1] != g[3] || !IsSecretKey(g[1]) {
+			return m
+		}
+		return "<" + g[1] + ">" + Mask + "</" + g[3] + ">"
+	})
+	s = inputRe.ReplaceAllStringFunc(s, func(tag string) string {
+		secret := false
+		for _, g := range inputNameRe.FindAllStringSubmatch(tag, -1) {
+			secret = secret || IsSecretKey(g[1])
+		}
+		if !secret {
+			return tag
+		}
+		return inputValRe.ReplaceAllStringFunc(tag, func(v string) string {
+			g := inputValRe.FindStringSubmatch(v)
+			if g[3] == "" {
+				return v
+			}
+			return g[1] + g[2] + Mask + g[4]
+		})
+	})
+	s = jsAssignRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := jsAssignRe.FindStringSubmatch(m)
+		if g[3] != g[5] || g[4] == "" || !IsSecretKey(g[1]) {
+			return m
+		}
+		return g[1] + g[2] + g[3] + Mask + g[5]
+	})
 	s = jsonStringRe.ReplaceAllStringFunc(s, func(m string) string {
 		g := jsonStringRe.FindStringSubmatch(m)
 		if !IsSecretKey(g[1]) {
@@ -123,5 +173,17 @@ func maskPublicIP(s string) string {
 }
 
 func isPublic(a netip.Addr) bool {
-	return a.IsGlobalUnicast() && !a.IsPrivate()
+	return a.IsGlobalUnicast() && !a.IsPrivate() && !isNetmask(a)
+}
+
+// isNetmask reports whether a is an IPv4 subnet mask such as 255.255.255.0.
+// Those look like public addresses but identify nobody.
+func isNetmask(a netip.Addr) bool {
+	if !a.Is4() {
+		return false
+	}
+	b := a.As4()
+	v := uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
+	inv := ^v
+	return v != 0 && inv&(inv+1) == 0
 }

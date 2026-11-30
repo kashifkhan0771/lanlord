@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { h, toast, confirmDialog, canUse, timeShort } from "../dom.js";
+import { h, toast, confirmDialog, canUse, timeShort, passwordField } from "../dom.js";
 import { icon } from "../icons.js";
 
 const bandLabel = { "2.4ghz": "2.4 GHz", "5ghz": "5 GHz", "6ghz": "6 GHz" };
@@ -157,7 +157,7 @@ function editDialog(n, refresh) {
   },
   h("label", {}, "Network name", ssid),
   h("label", {}, "Security", security),
-  h("label", {}, "New password", password),
+  h("label", {}, "New password", passwordField(password)),
   h("label", {}, "Channel", channel),
   h("label", { class: "switch" }, hidden, h("span", {}, "Hide the network name")),
   h("div", { class: "actions" },

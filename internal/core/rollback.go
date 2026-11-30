@@ -16,7 +16,7 @@ import (
 
 // Snapshots lists saved states, newest first. It does not need the router.
 func (m *Manager) Snapshots(ctx context.Context) ([]snapshot.Snapshot, error) {
-	return snapshot.List(ctx, m.opts.DB, 200)
+	return snapshot.List(ctx, m.opts.DB, m.routerKey(), 200)
 }
 
 // SnapshotDiff is what rolling back a snapshot would change.
@@ -64,7 +64,7 @@ func (m *Manager) SaveSnapshot(ctx context.Context) (int, error) {
 			if err != nil {
 				return err
 			}
-			if err := snapshot.Save(ctx, m.opts.DB, m.now(), c, "saved by you", cur); err != nil {
+			if err := snapshot.Save(ctx, m.opts.DB, m.routerKey(), m.now(), c, "saved by you", cur); err != nil {
 				return err
 			}
 			n++
@@ -94,7 +94,7 @@ func (m *Manager) Rollback(ctx context.Context, id int64) error {
 		if err != nil {
 			return err
 		}
-		if err := snapshot.Save(ctx, m.opts.DB, m.now(), s.Cap, reason, cur); err != nil {
+		if err := snapshot.Save(ctx, m.opts.DB, m.routerKey(), m.now(), s.Cap, reason, cur); err != nil {
 			return err
 		}
 
@@ -132,7 +132,7 @@ func (m *Manager) Rollback(ctx context.Context, id int64) error {
 			// Back to a non-preset DNS means the Category Blocker is off,
 			// so the saved original no longer applies.
 			if _, isPreset := filter.MatchPreset(c.Servers); c.Mode == driver.DNSAuto || !isPreset {
-				_, err := m.opts.DB.ExecContext(ctx, `DELETE FROM dns_original`)
+				_, err := m.opts.DB.ExecContext(ctx, `DELETE FROM dns_original WHERE router_key = ?`, m.routerKey())
 				return err
 			}
 			return nil
@@ -207,7 +207,8 @@ func (m *Manager) restoreBlocks(ctx context.Context, r driver.Router, data json.
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM blocks`); err != nil {
+	key := m.routerKey()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM blocks WHERE router_key = ?`, key); err != nil {
 		return err
 	}
 	for _, w := range want.Blocks {
@@ -215,8 +216,8 @@ func (m *Manager) restoreBlocks(ctx context.Context, r driver.Router, data json.
 		if w.Until != nil {
 			until = *w.Until
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO blocks (mac, until, created_at) VALUES (?, ?, ?)`,
-			w.MAC, until, m.now().Format(time.RFC3339)); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO blocks (router_key, mac, until, created_at) VALUES (?, ?, ?, ?)`,
+			key, w.MAC, until, m.now().Format(time.RFC3339)); err != nil {
 			return err
 		}
 	}
@@ -279,7 +280,7 @@ func (m *Manager) currentState(ctx context.Context, r driver.Router, c driver.Ca
 }
 
 func (m *Manager) getSnapshot(ctx context.Context, id int64) (snapshot.Snapshot, error) {
-	s, err := snapshot.Get(ctx, m.opts.DB, id)
+	s, err := snapshot.Get(ctx, m.opts.DB, m.routerKey(), id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return s, ErrNotFound
 	}

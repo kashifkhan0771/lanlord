@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { h, toast, popover } from "../dom.js";
+import { h, toast, popover, passwordField } from "../dom.js";
 import { art } from "../art.js";
 import { icon } from "../icons.js";
 
@@ -62,7 +62,8 @@ function signInCard(status, driverFound, go, refresh) {
   return h("section", { class: "card signin" + (disabled ? " disabled" : "") },
     h("h2", {}, "Sign in to your router"),
     h("p", { class: "muted small" }, "Use the admin login from the sticker on your router or from your ISP."),
-    status.state === "login_failed" && h("div", { class: "banner bad" }, "The router did not accept the password."),
+    status.state === "login_failed" && h("div", { class: "banner bad" }, "The router did not accept the password.",
+      status.error && h("div", { class: "small mono" }, status.error)),
     status.demo && h("div", { class: "banner" }, "Demo login: admin / lanlord"),
     h("form", {
       class: "form",
@@ -81,7 +82,7 @@ function signInCard(status, driverFound, go, refresh) {
       },
     },
     h("label", {}, "Username", user),
-    h("label", {}, "Password", pass),
+    h("label", {}, "Password", passwordField(pass)),
     submit),
     disabled
       ? noDriverHint(status)

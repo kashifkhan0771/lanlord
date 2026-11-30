@@ -335,7 +335,7 @@ func (m *Manager) setSecurity(ctx context.Context, reason string, s driver.Secur
 		if err != nil {
 			return err
 		}
-		if err := snapshot.Save(ctx, m.opts.DB, m.now(), driver.CapSecurity, reason, cur); err != nil {
+		if err := snapshot.Save(ctx, m.opts.DB, m.routerKey(), m.now(), driver.CapSecurity, reason, cur); err != nil {
 			return err
 		}
 		return sc.SetSecurity(ctx, s)

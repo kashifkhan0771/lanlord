@@ -226,6 +226,14 @@ function checkSection() {
     out);
 }
 
+// noChecksYet explains an empty uptime chart: checks only cover the router
+// this computer is on now, and the first one runs after one interval.
+function noChecksYet(seconds) {
+  if (!seconds) return "Background checks are off. Turn them on above to see uptime for this router.";
+  const every = seconds >= 60 ? seconds / 60 + (seconds === 60 ? " minute" : " minutes") : seconds + " seconds";
+  return "No checks for this router yet. The first one runs within " + every + " of Lanlord starting.";
+}
+
 function uptimeSection(health, refresh) {
   const pct = (v) => (v === null || v === undefined ? "-" : v.toFixed(v >= 99.95 ? 0 : 1) + "%");
   const interval = h("select", {
@@ -260,7 +268,9 @@ function uptimeSection(health, refresh) {
       metric("Internet, 7 days", pct(health.week.internet), ""),
       metric("Router, 24 h", pct(health.day.router), "")),
     h("p", { class: "eyebrow top" }, "Last 24 hours"),
-    healthBars(health.hours),
+    health.hours.some((hr) => hr.ok !== null)
+      ? healthBars(health.hours)
+      : h("p", { class: "muted small" }, noChecksYet(health.pinger_seconds)),
     h("div", { class: "row between top" },
       h("h4", {}, "Outages"),
       h("a", { class: "btn small", href: "/api/v1/outages.csv", download: "lanlord-outages.csv" }, "Download CSV for your ISP")),

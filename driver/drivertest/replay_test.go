@@ -43,6 +43,10 @@ func TestReplay(t *testing.T) {
 			t.Errorf("loose match = %q, want %q", body, want)
 		}
 	}
+	// A new cache buster still matches on the rest of the query, not just "/".
+	if _, body := get("GET", "/?_tag=b&_type=menuData&_=999"); body != "tag b" {
+		t.Errorf("cache buster match = %q, want %q", body, "tag b")
+	}
 	if code, body := get("GET", "/info.json"); code != 200 || body != `{"model":"HG8145"}` {
 		t.Errorf("base64 body = %d %q", code, body)
 	}

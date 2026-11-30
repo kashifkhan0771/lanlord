@@ -109,7 +109,7 @@ func (m *Manager) liveDevices(ctx context.Context) ([]driver.Device, error) {
 // MACs we have never seen. The very first refresh raises no alerts, or the
 // user would get one for every device they already own.
 func (m *Manager) recordDevices(ctx context.Context, live []driver.Device) error {
-	now := m.now().Format(time.RFC3339)
+	now, key := m.now().Format(time.RFC3339), m.routerKey()
 	tx, err := m.opts.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -117,23 +117,23 @@ func (m *Manager) recordDevices(ctx context.Context, live []driver.Device) error
 	defer func() { _ = tx.Rollback() }()
 
 	var known int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM devices`).Scan(&known); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM devices WHERE router_key = ?`, key).Scan(&known); err != nil {
 		return err
 	}
 	for _, d := range live {
 		if d.MAC == "" {
 			continue
 		}
-		res, err := tx.ExecContext(ctx, `UPDATE devices SET ip = ?, hostname = ?, conn = ?, last_seen = ? WHERE mac = ?`,
-			d.IP, d.Hostname, string(d.Conn), now, d.MAC)
+		res, err := tx.ExecContext(ctx, `UPDATE devices SET ip = ?, hostname = ?, conn = ?, last_seen = ? WHERE router_key = ? AND mac = ?`,
+			d.IP, d.Hostname, string(d.Conn), now, key, d.MAC)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n > 0 {
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO devices (mac, ip, hostname, conn, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?)`,
-			d.MAC, d.IP, d.Hostname, string(d.Conn), now, now); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO devices (router_key, mac, ip, hostname, conn, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			key, d.MAC, d.IP, d.Hostname, string(d.Conn), now, now); err != nil {
 			return err
 		}
 		if known > 0 {
@@ -141,8 +141,8 @@ func (m *Manager) recordDevices(ctx context.Context, live []driver.Device) error
 			if label == "" {
 				label = d.MAC
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO alerts (kind, mac, message, created_at) VALUES ('new_device', ?, ?, ?)`,
-				d.MAC, "New device joined: "+label, now); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO alerts (router_key, kind, mac, message, created_at) VALUES (?, 'new_device', ?, ?, ?)`,
+				key, d.MAC, "New device joined: "+label, now); err != nil {
 				return err
 			}
 		}
@@ -154,8 +154,9 @@ func (m *Manager) storedDevices(ctx context.Context) ([]Device, error) {
 	rows, err := m.opts.DB.QueryContext(ctx, `
 		SELECT d.mac, d.name, COALESCE(d.group_name, ''), d.ip, d.hostname, d.conn, d.first_seen, d.last_seen,
 			b.mac IS NOT NULL, b.until
-		FROM devices d LEFT JOIN blocks b ON b.mac = d.mac
-		ORDER BY d.last_seen DESC, d.mac`)
+		FROM devices d LEFT JOIN blocks b ON b.router_key = d.router_key AND b.mac = d.mac
+		WHERE d.router_key = ?
+		ORDER BY d.last_seen DESC, d.mac`, m.routerKey())
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +207,7 @@ func (m *Manager) UpdateDevice(ctx context.Context, mac string, u DeviceUpdate) 
 		if len(name) > 64 {
 			return fmt.Errorf("%w: name is longer than 64 characters", ErrInvalid)
 		}
-		if err := m.execOne(ctx, `UPDATE devices SET name = ? WHERE mac = ?`, name, mac); err != nil {
+		if err := m.execOne(ctx, `UPDATE devices SET name = ? WHERE router_key = ? AND mac = ?`, name, m.routerKey(), mac); err != nil {
 			return err
 		}
 	}
@@ -215,7 +216,7 @@ func (m *Manager) UpdateDevice(ctx context.Context, mac string, u DeviceUpdate) 
 		if g := strings.TrimSpace(*u.Group); g != "" {
 			group = g
 		}
-		err := m.execOne(ctx, `UPDATE devices SET group_name = ? WHERE mac = ?`, group, mac)
+		err := m.execOne(ctx, `UPDATE devices SET group_name = ? WHERE router_key = ? AND mac = ?`, group, m.routerKey(), mac)
 		if err != nil && strings.Contains(err.Error(), "FOREIGN KEY") {
 			return fmt.Errorf("%w: no group named %q", ErrInvalid, *u.Group)
 		}
@@ -267,10 +268,11 @@ type Alert struct {
 	Read      bool      `json:"read"`
 }
 
-// Alerts returns the 50 newest alerts.
+// Alerts returns the current router's 50 newest alerts.
 func (m *Manager) Alerts(ctx context.Context) ([]Alert, error) {
 	rows, err := m.opts.DB.QueryContext(ctx,
-		`SELECT id, kind, mac, message, created_at, read FROM alerts ORDER BY id DESC LIMIT 50`)
+		`SELECT id, kind, mac, message, created_at, read FROM alerts WHERE router_key = ? ORDER BY id DESC LIMIT 50`,
+		m.routerKey())
 	if err != nil {
 		return nil, err
 	}
@@ -288,9 +290,9 @@ func (m *Manager) Alerts(ctx context.Context) ([]Alert, error) {
 	return out, rows.Err()
 }
 
-// MarkAlertsRead marks every alert as read.
+// MarkAlertsRead marks every alert of the current router as read.
 func (m *Manager) MarkAlertsRead(ctx context.Context) error {
-	_, err := m.opts.DB.ExecContext(ctx, `UPDATE alerts SET read = 1 WHERE read = 0`)
+	_, err := m.opts.DB.ExecContext(ctx, `UPDATE alerts SET read = 1 WHERE router_key = ? AND read = 0`, m.routerKey())
 	return err
 }
 

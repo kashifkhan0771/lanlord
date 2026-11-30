@@ -76,15 +76,15 @@ func (m *Manager) StartSpeedTest(ctx context.Context, accept bool) error {
 		return ErrBusy
 	}
 	m.speed = SpeedState{Running: true, Phase: "starting", Last: m.speed.Last}
-	gw := m.gatewayIP
+	gw, key := m.gatewayIP, m.key
 	m.mu.Unlock()
 
 	// Detached from the request: the test outlives the HTTP call.
-	go m.runSpeedTest(context.WithoutCancel(ctx), gw)
+	go m.runSpeedTest(context.WithoutCancel(ctx), key, gw)
 	return nil
 }
 
-func (m *Manager) runSpeedTest(ctx context.Context, gatewayIP string) {
+func (m *Manager) runSpeedTest(ctx context.Context, routerKey, gatewayIP string) {
 	res, err := m.opts.SpeedTest(ctx, func(p speedtest.Progress) {
 		m.mu.Lock()
 		m.speed.Phase, m.speed.Mbps = p.Phase, p.Mbps
@@ -101,8 +101,8 @@ func (m *Manager) runSpeedTest(ctx context.Context, gatewayIP string) {
 		LatencyMS: res.LatencyMS, Server: res.Server, Link: link}
 	if err == nil {
 		_, err = m.opts.DB.ExecContext(ctx, `
-			INSERT INTO speedtests (created_at, download_mbps, upload_mbps, latency_ms, server, link) VALUES (?, ?, ?, ?, ?, ?)`,
-			rec.CreatedAt.Format(time.RFC3339), rec.DownloadMbps, rec.UploadMbps, rec.LatencyMS, rec.Server, rec.Link)
+			INSERT INTO speedtests (router_key, created_at, download_mbps, upload_mbps, latency_ms, server, link) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			routerKey, rec.CreatedAt.Format(time.RFC3339), rec.DownloadMbps, rec.UploadMbps, rec.LatencyMS, rec.Server, rec.Link)
 	}
 
 	m.mu.Lock()
@@ -122,11 +122,11 @@ func (m *Manager) SpeedTestState() SpeedState {
 	return m.speed
 }
 
-// SpeedHistory returns the newest saved speed tests first.
+// SpeedHistory returns the current router's saved speed tests, newest first.
 func (m *Manager) SpeedHistory(ctx context.Context, limit int) ([]SpeedRecord, error) {
 	rows, err := m.opts.DB.QueryContext(ctx, `
 		SELECT created_at, download_mbps, upload_mbps, latency_ms, server, link
-		FROM speedtests ORDER BY id DESC LIMIT ?`, limit)
+		FROM speedtests WHERE router_key = ? ORDER BY id DESC LIMIT ?`, m.routerKey(), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -166,17 +166,17 @@ type Health struct {
 func (m *Manager) Health(ctx context.Context) (Health, error) {
 	var h Health
 	var err error
-	now := m.now()
-	if h.Day, err = diagnostics.UptimeSince(ctx, m.opts.DB, now.Add(-24*time.Hour)); err != nil {
+	now, key := m.now(), m.routerKey()
+	if h.Day, err = diagnostics.UptimeSince(ctx, m.opts.DB, key, now.Add(-24*time.Hour)); err != nil {
 		return h, err
 	}
-	if h.Week, err = diagnostics.UptimeSince(ctx, m.opts.DB, now.Add(-7*24*time.Hour)); err != nil {
+	if h.Week, err = diagnostics.UptimeSince(ctx, m.opts.DB, key, now.Add(-7*24*time.Hour)); err != nil {
 		return h, err
 	}
-	if h.Hours, err = diagnostics.Hourly(ctx, m.opts.DB, now); err != nil {
+	if h.Hours, err = diagnostics.Hourly(ctx, m.opts.DB, key, now); err != nil {
 		return h, err
 	}
-	if h.Outages, err = diagnostics.Outages(ctx, m.opts.DB, 50); err != nil {
+	if h.Outages, err = diagnostics.Outages(ctx, m.opts.DB, key, 50); err != nil {
 		return h, err
 	}
 	h.PingerSeconds, err = m.pingerSeconds(ctx)
@@ -185,7 +185,7 @@ func (m *Manager) Health(ctx context.Context) (Health, error) {
 
 // OutagesCSV writes the whole outage log as CSV in local time.
 func (m *Manager) OutagesCSV(ctx context.Context, w io.Writer) error {
-	return diagnostics.WriteCSV(ctx, m.opts.DB, w, time.Local)
+	return diagnostics.WriteCSV(ctx, m.opts.DB, m.routerKey(), w, time.Local)
 }
 
 // SetPingerSeconds sets how often the background check runs. 0 turns it off.
@@ -226,11 +226,11 @@ func (m *Manager) runPinger(ctx context.Context) {
 			return
 		case <-time.After(wait):
 		}
-		gw := m.Status().GatewayIP
+		gw, key := m.Status().GatewayIP, m.routerKey()
 		if sec == 0 || gw == "" {
 			continue
 		}
-		if err := p.Tick(ctx, gw); err != nil && ctx.Err() == nil {
+		if err := p.Tick(ctx, key, gw); err != nil && ctx.Err() == nil {
 			slog.Warn("background check failed to save", "err", err)
 		}
 	}

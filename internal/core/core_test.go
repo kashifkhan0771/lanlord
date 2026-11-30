@@ -25,11 +25,13 @@ var goodCreds = driver.Credentials{Username: fake.Username, Password: fake.Passw
 // env is one test network: a fake router, a database and a clock. Calling
 // manager() again simulates a Lanlord restart on the same network.
 type env struct {
-	t      *testing.T
-	router *fake.Router
-	db     *store.Store
-	clock  time.Time
-	gwMAC  string
+	t         *testing.T
+	router    *fake.Router
+	db        *store.Store
+	clock     time.Time
+	gwMAC     string
+	pageID    string // login page id, used when gwMAC is empty
+	pageTitle string // title of the login page Locate reads with pageID
 	// fingerprints counts full detections.
 	fingerprints int
 	arp          []discovery.ARPEntry
@@ -59,8 +61,9 @@ func (e *env) manager() *Manager {
 	m := New(Options{
 		DB:      e.db.DB,
 		Drivers: []driver.Router{e.router},
-		Locate: func(context.Context) (string, string, error) {
-			return "192.168.1.1", e.gwMAC, nil
+		Locate: func(context.Context) (discovery.Router, error) {
+			return discovery.Router{IP: "192.168.1.1", MAC: e.gwMAC, PageID: e.pageID,
+				Web: driver.WebInfo{Title: e.pageTitle}}, nil
 		},
 		Fingerprint: func(context.Context) (driver.Fingerprint, error) {
 			e.fingerprints++
@@ -369,9 +372,11 @@ func TestGenericMode(t *testing.T) {
 		{IP: "192.168.1.50", MAC: "a4:83:e7:11:22:33"},
 	}
 	m := New(Options{
-		DB:          e.db.DB,
-		Drivers:     nil, // nothing can match
-		Locate:      func(context.Context) (string, string, error) { return "192.168.1.1", gwMAC, nil },
+		DB:      e.db.DB,
+		Drivers: nil, // nothing can match
+		Locate: func(context.Context) (discovery.Router, error) {
+			return discovery.Router{IP: "192.168.1.1", MAC: gwMAC}, nil
+		},
 		Fingerprint: func(context.Context) (driver.Fingerprint, error) { return driver.Fingerprint{}, nil },
 		HostMAC:     func(string) (string, error) { return "", errors.New("none") },
 		ARP:         func(context.Context) ([]discovery.ARPEntry, error) { return e.arp, nil },

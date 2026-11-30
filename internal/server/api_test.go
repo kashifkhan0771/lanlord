@@ -47,7 +47,9 @@ func testManager(t *testing.T, preset string, sec secrets.Store) (*core.Manager,
 	m := core.New(core.Options{
 		DB:      db.DB,
 		Drivers: []driver.Router{r},
-		Locate:  func(context.Context) (string, string, error) { return "192.168.1.1", "02:fa:ce:00:00:01", nil },
+		Locate: func(context.Context) (discovery.Router, error) {
+			return discovery.Router{IP: "192.168.1.1", MAC: "02:fa:ce:00:00:01"}, nil
+		},
 		Fingerprint: func(context.Context) (driver.Fingerprint, error) {
 			return driver.Fingerprint{Web: driver.WebInfo{Title: fake.PageTitle}}, nil
 		},

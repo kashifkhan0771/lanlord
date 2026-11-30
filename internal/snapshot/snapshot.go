@@ -12,16 +12,17 @@ import (
 	"github.com/kashifkhan0771/lanlord/driver"
 )
 
-// Save stores data as the state of capability c before the change described
-// by reason. Callers must not change the router if Save fails.
-func Save(ctx context.Context, db *sql.DB, now time.Time, c driver.CapID, reason string, data any) error {
+// Save stores data as the state of capability c on router routerKey before
+// the change described by reason. Callers must not change the router if
+// Save fails.
+func Save(ctx context.Context, db *sql.DB, routerKey string, now time.Time, c driver.CapID, reason string, data any) error {
 	b, err := json.Marshal(data)
 	if err != nil {
 		return fmt.Errorf("snapshot: %w", err)
 	}
 	_, err = db.ExecContext(ctx,
-		`INSERT INTO snapshots (created_at, reason, cap, data) VALUES (?, ?, ?, ?)`,
-		now.UTC().Format(time.RFC3339), reason, string(c), string(b))
+		`INSERT INTO snapshots (router_key, created_at, reason, cap, data) VALUES (?, ?, ?, ?, ?)`,
+		routerKey, now.UTC().Format(time.RFC3339), reason, string(c), string(b))
 	if err != nil {
 		return fmt.Errorf("snapshot: %w", err)
 	}
@@ -37,10 +38,11 @@ type Snapshot struct {
 	Data      json.RawMessage `json:"data"`
 }
 
-// List returns the newest snapshots first.
-func List(ctx context.Context, db *sql.DB, limit int) ([]Snapshot, error) {
+// List returns the newest snapshots of router routerKey first.
+func List(ctx context.Context, db *sql.DB, routerKey string, limit int) ([]Snapshot, error) {
 	rows, err := db.QueryContext(ctx,
-		`SELECT id, created_at, reason, cap, data FROM snapshots ORDER BY id DESC LIMIT ?`, limit)
+		`SELECT id, created_at, reason, cap, data FROM snapshots WHERE router_key = ? ORDER BY id DESC LIMIT ?`,
+		routerKey, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -56,9 +58,11 @@ func List(ctx context.Context, db *sql.DB, limit int) ([]Snapshot, error) {
 	return out, rows.Err()
 }
 
-// Get returns one snapshot, or sql.ErrNoRows.
-func Get(ctx context.Context, db *sql.DB, id int64) (Snapshot, error) {
-	return scan(db.QueryRowContext(ctx, `SELECT id, created_at, reason, cap, data FROM snapshots WHERE id = ?`, id))
+// Get returns one snapshot of router routerKey, or sql.ErrNoRows, so a
+// snapshot of one router can never be restored onto another.
+func Get(ctx context.Context, db *sql.DB, routerKey string, id int64) (Snapshot, error) {
+	return scan(db.QueryRowContext(ctx,
+		`SELECT id, created_at, reason, cap, data FROM snapshots WHERE router_key = ? AND id = ?`, routerKey, id))
 }
 
 type scanner interface{ Scan(dest ...any) error }

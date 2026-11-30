@@ -121,7 +121,7 @@ func (m *Manager) UpdateWiFi(ctx context.Context, id string, u WiFiUpdate) (WiFi
 			view = viewOf(next)
 			return nil
 		}
-		if err := snapshot.Save(ctx, m.opts.DB, m.now(), driver.CapWiFi, "change Wi-Fi "+nets[i].SSID, withoutPasswords(nets)); err != nil {
+		if err := snapshot.Save(ctx, m.opts.DB, m.routerKey(), m.now(), driver.CapWiFi, "change Wi-Fi "+nets[i].SSID, withoutPasswords(nets)); err != nil {
 			return err
 		}
 		if err := wc.SetWiFi(ctx, next); err != nil {
