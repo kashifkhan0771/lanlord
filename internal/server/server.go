@@ -79,6 +79,7 @@ func Handler(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/v1/record/cancel", a.cancelRecording)
 	mux.HandleFunc("GET /api/v1/captures/{name}", a.downloadCapture)
 	mux.HandleFunc("GET /api/v1/router", a.routerTools)
+	mux.HandleFunc("GET /api/v1/upnp", a.upnpInfo)
 	mux.HandleFunc("POST /api/v1/router/reboot", a.reboot)
 	mux.HandleFunc("PUT /api/v1/router/reboot-schedule", a.setRebootSchedule)
 	mux.HandleFunc("GET /api/v1/supported", a.supportedList)

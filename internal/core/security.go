@@ -55,6 +55,8 @@ type securityFacts struct {
 	ssdpReply  bool
 	ssdpKnown  bool
 	scanSecure string // this computer's network security, as the OS words it
+	upnpPorts  []PortView
+	upnpRead   bool // the router answered UPnP control requests
 	answer     string
 }
 
@@ -95,6 +97,9 @@ func (m *Manager) SecurityCheck(ctx context.Context) (SecurityReport, error) {
 	if fp, err := m.Fingerprint(ctx); err == nil {
 		f.ssdpKnown = true
 		f.ssdpReply = fp.SSDP != (driver.SSDPInfo{})
+	}
+	if u, err := m.UPnP(ctx); err == nil {
+		f.upnpRead, f.upnpPorts = true, u.Ports
 	}
 	if f.wifi == nil && m.opts.WiFiScan != nil {
 		if res, err := m.opts.WiFiScan(ctx); err == nil {
@@ -154,6 +159,24 @@ func buildChecks(f securityFacts) []SecurityCheck {
 		} else {
 			up.Detail = "Your router did not answer a UPnP search from this computer, so UPnP is probably off."
 		}
+	}
+	if s.UPnP == nil && f.upnpRead {
+		up.Status = CheckWarn
+		up.Detail = "Your router answers UPnP requests from this computer, so UPnP is on. Apps on your network can open ports to the internet without asking."
+	}
+	if len(f.upnpPorts) > 0 {
+		up.Status = CheckWarn
+		var open []string
+		for _, p := range f.upnpPorts {
+			who := p.InternalClient
+			if p.Device != "" {
+				who = p.Device + " (" + p.InternalClient + ")"
+			}
+			open = append(open, fmt.Sprintf("%d/%s to %s", p.ExternalPort, p.Protocol, who))
+		}
+		up.Detail += " Open right now: " + strings.Join(open, ", ") + "."
+	} else if f.upnpRead {
+		up.Detail += " No ports are open through it right now."
 	}
 	return append(checks, up)
 }

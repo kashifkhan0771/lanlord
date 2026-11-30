@@ -19,6 +19,8 @@ type SSDPInfo struct {
 	Manufacturer string `json:"manufacturer,omitempty"`
 	ModelName    string `json:"model_name,omitempty"`
 	ModelNumber  string `json:"model_number,omitempty"`
+	// Location is the URL of the UPnP device description, on the router.
+	Location string `json:"location,omitempty"`
 }
 
 // WebInfo comes from the router's login page.

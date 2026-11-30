@@ -17,7 +17,55 @@ export async function networkView(status, refresh) {
     speedSection(history, live, refresh),
     checkSection(),
     uptimeSection(health, refresh),
+    upnpSection(),
     tools && routerSection(status, tools, refresh));
+}
+
+// upnpSection shows what the router says over UPnP. It loads on its own,
+// since asking the router takes a moment.
+function upnpSection() {
+  const body = h("div", {}, h("div", { class: "spinner" }));
+  const card = h("section", { class: "card" },
+    h("div", {}, h("h3", {}, "From your router (UPnP)"),
+      h("p", { class: "small muted" }, "Many routers share their internet status over UPnP without a password.")),
+    body);
+  api("GET", "/upnp").then((u) => body.replaceChildren(upnpBody(u))).catch((err) =>
+    body.replaceChildren(h("p", { class: "muted small top" }, err.message)));
+  return card;
+}
+
+function upnpBody(u) {
+  const up = (u.connection || "").toLowerCase() === "connected";
+  return h("div", {},
+    h("div", { class: "speed-row" },
+      u.connection && metric("Internet link", h("span", { class: "status " + (up ? "ok" : "bad") }, u.connection), ""),
+      u.uptime_seconds > 0 && metric("Link up for", uptime(u.uptime_seconds), ""),
+      (u.bytes_received > 0 || u.bytes_sent > 0) && metric("Traffic", bytes(u.bytes_received) + " down", bytes(u.bytes_sent) + " up"),
+      u.max_down_bits > 0 && metric("Line speed", Math.round(u.max_down_bits / 1e6) + " / " + Math.round(u.max_up_bits / 1e6), "Mbps")),
+    u.external_ip && h("p", { class: "small muted" }, "Public IP address ", h("span", { class: "mono" }, u.external_ip),
+      ". Lanlord shows it here only and leaves it out of reports."),
+    (u.bytes_received > 0 || u.bytes_sent > 0) && h("p", { class: "hint" }, "Traffic counts since the router last restarted. Some routers reset the count when it gets large."),
+    h("h4", { class: "top" }, "Ports opened by apps"),
+    u.ports.length === 0
+      ? h("p", { class: "muted small" }, "None right now.")
+      : h("table", { class: "plain" },
+        h("thead", {}, h("tr", {}, h("th", {}, "Port"), h("th", {}, "Device"), h("th", {}, "Opened by"))),
+        h("tbody", {}, u.ports.map((p) => h("tr", {},
+          h("td", { class: "mono" }, p.external_port + "/" + p.protocol),
+          h("td", {}, p.device || p.internal_client, p.device && h("span", { class: "sub" }, p.internal_client)),
+          h("td", { class: "muted" }, p.description || "Unnamed app"))))));
+}
+
+function uptime(sec) {
+  const d = Math.floor(sec / 86400), hr = Math.floor((sec % 86400) / 3600), min = Math.floor((sec % 3600) / 60);
+  return d > 0 ? d + " d " + hr + " h" : hr > 0 ? hr + " h " + min + " min" : min + " min";
+}
+
+function bytes(n) {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  while (n >= 1000 && i < units.length - 1) { n /= 1000; i++; }
+  return (n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1)) + " " + units[i];
 }
 
 const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

@@ -19,6 +19,7 @@ import (
 	"github.com/kashifkhan0771/lanlord/internal/recorder"
 	"github.com/kashifkhan0771/lanlord/internal/secrets"
 	"github.com/kashifkhan0771/lanlord/internal/speedtest"
+	"github.com/kashifkhan0771/lanlord/internal/upnp"
 	"github.com/kashifkhan0771/lanlord/internal/wifiscan"
 )
 
@@ -75,6 +76,9 @@ type Options struct {
 	// WiFiScan lists nearby Wi-Fi networks from this computer. Nil means
 	// not available.
 	WiFiScan func(ctx context.Context) (wifiscan.Result, error)
+	// UPnP reads router information over UPnP IGD from the description at
+	// location. Nil turns it off.
+	UPnP func(ctx context.Context, gatewayIP, location string) (upnp.Info, error)
 	// CaptureDir holds cleaned router recordings. Empty turns the
 	// recorder off.
 	CaptureDir string

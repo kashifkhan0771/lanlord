@@ -34,3 +34,12 @@ func (a *api) setRebootSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 	a.routerTools(w, r)
 }
+
+func (a *api) upnpInfo(w http.ResponseWriter, r *http.Request) {
+	u, err := a.mgr().UPnP(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, u)
+}

@@ -75,6 +75,7 @@ func SSDP(ctx context.Context, client *driver.Client, gatewayIP string, wait tim
 			return info, err
 		}
 		desc.Server = server
+		desc.Location = location
 		return desc, nil
 	}
 }

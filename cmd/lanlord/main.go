@@ -26,6 +26,7 @@ import (
 	"github.com/kashifkhan0771/lanlord/internal/server"
 	"github.com/kashifkhan0771/lanlord/internal/speedtest"
 	"github.com/kashifkhan0771/lanlord/internal/store"
+	"github.com/kashifkhan0771/lanlord/internal/upnp"
 	"github.com/kashifkhan0771/lanlord/internal/wifiscan"
 	"github.com/kashifkhan0771/lanlord/web"
 )
@@ -159,6 +160,7 @@ func realOptions(dataDir string) core.Options {
 		Prober:          diagnostics.NetProber{},
 		SpeedTest:       speedtest.Run,
 		WiFiScan:        wifiscan.Scan,
+		UPnP:            upnp.Read,
 		SpeedTestPublic: true,
 	}
 }
@@ -204,13 +206,18 @@ func fakeOptions(r *fake.Router) core.Options {
 			return "192.168.1.1", "02:fa:ce:00:00:01", nil
 		},
 		Fingerprint: func(context.Context) (driver.Fingerprint, error) {
-			return driver.Fingerprint{GatewayIP: "192.168.1.1", Web: driver.WebInfo{Title: fake.PageTitle}}, nil
+			return driver.Fingerprint{
+				GatewayIP: "192.168.1.1",
+				Web:       driver.WebInfo{Title: fake.PageTitle},
+				SSDP:      driver.SSDPInfo{ModelName: fake.Model, Location: "http://192.168.1.1:5000/rootDesc.xml"},
+			}, nil
 		},
 		HostMAC:   func(string) (string, error) { return fake.HostMAC, nil },
 		ARP:       func(context.Context) ([]discovery.ARPEntry, error) { return nil, nil },
 		Prober:    diagnostics.FakeProber{},
 		SpeedTest: speedtest.Fake,
 		WiFiScan:  wifiscan.Fake,
+		UPnP:      upnp.Fake,
 	}
 }
 
