@@ -3,6 +3,7 @@ package detect
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -30,12 +31,16 @@ func Best(fp driver.Fingerprint, drivers []driver.Router) (driver.Router, float6
 	return best, bestScore
 }
 
+// ErrLogin wraps a failed login, so callers can tell a bad password (or a
+// locked account) from other failures.
+var ErrLogin = errors.New("login failed")
+
 // Identify logs in to r exactly once, reads its info and live capabilities,
 // and logs out. A failed login is returned as is and never retried, because
 // many routers lock the admin account after a few bad attempts.
 func Identify(ctx context.Context, r driver.Router, score float64, creds driver.Credentials) (driver.Profile, error) {
 	if err := r.Login(ctx, creds); err != nil {
-		return driver.Profile{}, fmt.Errorf("login: %w", err)
+		return driver.Profile{}, fmt.Errorf("%w: %w", ErrLogin, err)
 	}
 	profile, err := identify(ctx, r, score)
 	// Log out even on error, some routers allow only one admin session.

@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+
+	"github.com/kashifkhan0771/lanlord/internal/core"
 )
 
 // Config holds what the handler needs to serve requests.
@@ -15,16 +17,37 @@ type Config struct {
 	Version string
 	// Static holds the web UI files, served at "/".
 	Static fs.FS
+	Core   *core.Manager
 }
 
 // Handler returns the HTTP handler for the whole app.
 func Handler(cfg Config) http.Handler {
+	token := newToken()
+	a := &api{m: cfg.Core, csrf: token}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": cfg.Version})
 	})
+	mux.HandleFunc("GET /api/v1/session", a.session)
+	mux.HandleFunc("GET /api/v1/status", a.status)
+	mux.HandleFunc("POST /api/v1/setup", a.setup)
+	mux.HandleFunc("POST /api/v1/guest", a.guest)
+	mux.HandleFunc("POST /api/v1/detect", a.detect)
+	mux.HandleFunc("GET /api/v1/devices", a.devices)
+	mux.HandleFunc("PATCH /api/v1/devices/{mac}", a.updateDevice)
+	mux.HandleFunc("POST /api/v1/devices/{mac}/block", a.block)
+	mux.HandleFunc("DELETE /api/v1/devices/{mac}/block", a.unblock)
+	mux.HandleFunc("GET /api/v1/groups", a.groups)
+	mux.HandleFunc("POST /api/v1/groups", a.addGroup)
+	mux.HandleFunc("DELETE /api/v1/groups/{name}", a.deleteGroup)
+	mux.HandleFunc("GET /api/v1/macfilter", a.macFilter)
+	mux.HandleFunc("PUT /api/v1/macfilter", a.setMACFilter)
+	mux.HandleFunc("GET /api/v1/alerts", a.alerts)
+	mux.HandleFunc("POST /api/v1/alerts/read", a.readAlerts)
 	mux.Handle("GET /", http.FileServerFS(cfg.Static))
-	return checkHost(cfg.Addr, mux)
+
+	return checkHost(cfg.Addr, checkCSRF(token, mux))
 }
 
 // checkHost rejects requests whose Host header is not our own loopback address.

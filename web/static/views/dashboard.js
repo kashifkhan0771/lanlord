@@ -1,0 +1,95 @@
+import { api } from "../api.js";
+import { h, capPill, canUse } from "../dom.js";
+
+// Features in display order. "page" links to a built screen, the rest are
+// planned and say so instead of showing a button that does nothing.
+const features = [
+  { id: "devices", title: "Connected devices", text: "See who is on your network.", page: "#/devices" },
+  { id: "block_device", title: "Block devices", text: "Kick a device off, for good or for a while.", page: "#/devices" },
+  { id: "mac_filter", title: "MAC filter", text: "Allow or block devices by hardware address.", page: "#/mac-filter" },
+  { id: "site_filter", title: "Site filter", text: "Block specific websites." },
+  { id: "dns", title: "Category blocker", text: "Block adult, malware or ad sites for the whole house." },
+  { id: "config_backup", title: "Backups", text: "Save router settings and restore them." },
+  { id: "reboot", title: "Reboot", text: "Restart the router now or on a schedule." },
+  { id: "wifi", title: "Wi-Fi settings", text: "Channels, names and passwords." },
+];
+
+export async function dashboardView(status) {
+  const p = status.profile || {};
+  const info = p.info || {};
+  const guest = status.state === "guest";
+  const generic = status.state === "generic";
+
+  const devices = await api("GET", "/devices").catch(() => []);
+  const alerts = await api("GET", "/alerts").catch(() => []);
+  const online = devices.filter((d) => d.online).length;
+  const unread = alerts.filter((a) => !a.read).length;
+
+  const routerCard = h("section", { class: "card router" },
+    h("p", { class: "eyebrow" }, "Your router"),
+    h("h2", { class: "big" }, [info.vendor, info.model].filter(Boolean).join(" ") || (generic ? "Unknown router" : "Router")),
+    h("dl", { class: "facts" },
+      fact("Gateway", status.gateway_ip),
+      fact("Firmware", info.firmware),
+      fact("Hardware", info.hardware),
+      fact("ISP", info.isp),
+      fact("Driver", p.driver_id),
+    ),
+    p.untested && h("div", { class: "banner warn" },
+      "This firmware is not tested with Lanlord yet, so some features may behave differently."),
+    generic && h("div", { class: "banner" },
+      "There is no driver for this router yet, so Lanlord can only show what this computer sees. ",
+      "Router settings need a driver."),
+    guest && h("div", { class: "banner" },
+      "Guest mode. You can look around, but changes need the admin password. ",
+      h("a", { href: "#/unlock" }, "Unlock")),
+  );
+
+  const devicesCard = h("a", { class: "card stat", href: "#/devices" },
+    h("p", { class: "eyebrow" }, "Devices"),
+    h("p", { class: "stat-num" }, String(online)),
+    h("p", { class: "muted" }, "online now, " + devices.length + " seen in total"),
+    unread > 0 && h("p", { class: "new" }, unread + " new " + (unread === 1 ? "device" : "devices")),
+  );
+
+  const cards = features.map((f) => featureCard(f, p.caps?.[f.id], guest, status));
+
+  return h("div", { class: "page" },
+    h("div", { class: "grid two" }, routerCard, devicesCard),
+    h("h3", { class: "section-title" }, "Features"),
+    h("div", { class: "grid" }, cards),
+  );
+}
+
+function featureCard(f, cap, guest, status) {
+  const available = canUse(status, f.id);
+  let footer = null;
+  if (available && guest && f.id !== "devices") {
+    footer = h("a", { class: "lock", href: "#/unlock" }, "Needs admin password, unlock");
+  } else if (available && f.page) {
+    footer = h("a", { class: "link", href: f.page }, "Open");
+  } else if (available) {
+    footer = h("span", { class: "muted small" }, "Coming in a later version");
+  }
+  return h("section", { class: "card feature" + (available ? "" : " off") },
+    h("div", { class: "row between" }, h("h4", {}, f.title), capPill(cap)),
+    h("p", { class: "muted small" }, f.text),
+    cap?.note && h("p", { class: "note" }, cap.note),
+    limits(cap?.limits),
+    footer,
+  );
+}
+
+function limits(l) {
+  if (!l) return null;
+  const parts = [];
+  if (l.max_entries) parts.push("Up to " + l.max_entries + " entries");
+  if (l.https_aware === false) parts.push("HTTP only");
+  if (Array.isArray(l.modes)) parts.push("Modes: " + l.modes.join(", "));
+  return parts.length ? h("p", { class: "small muted" }, parts.join(" · ")) : null;
+}
+
+function fact(label, value) {
+  if (!value) return null;
+  return [h("dt", {}, label), h("dd", {}, value)];
+}

@@ -6,14 +6,22 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/zalando/go-keyring"
+
+	"github.com/kashifkhan0771/lanlord/driver"
+	"github.com/kashifkhan0771/lanlord/drivers/fake"
+	"github.com/kashifkhan0771/lanlord/internal/core"
+	"github.com/kashifkhan0771/lanlord/internal/discovery"
 	"github.com/kashifkhan0771/lanlord/internal/server"
 	"github.com/kashifkhan0771/lanlord/internal/store"
 	"github.com/kashifkhan0771/lanlord/web"
@@ -59,6 +67,7 @@ func serve(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	addr := fs.String("addr", "127.0.0.1:7171", "address to listen on (loopback only)")
 	dataDir := fs.String("data-dir", defaultDataDir(), "where Lanlord keeps its database")
+	fakePreset := fs.String("fake", "", "use a fake router instead of the real one ("+strings.Join(fake.PresetNames(), ", ")+")")
 	_ = fs.Parse(args)
 
 	if err := requireLoopback(*addr); err != nil {
@@ -67,20 +76,51 @@ func serve(args []string) error {
 	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
 		return err
 	}
-	db, err := store.Open(filepath.Join(*dataDir, "lanlord.db"))
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	var opts core.Options
+	dbFile := "lanlord.db"
+	if *fakePreset != "" {
+		r, err := fake.New(*fakePreset)
+		if err != nil {
+			return err
+		}
+		// Keep fake runs away from real data: their own database, started
+		// fresh each time, and an in-memory keychain.
+		dbFile = "lanlord-fake.db"
+		for _, suffix := range []string{"", "-wal", "-shm"} {
+			_ = os.Remove(filepath.Join(*dataDir, dbFile+suffix))
+		}
+		keyring.MockInit()
+		opts = fakeOptions(r)
+		fmt.Printf("Fake router %q, log in with %s / %s\n", *fakePreset, fake.Username, fake.Password)
+	} else {
+		opts = realOptions(*dataDir)
+	}
+
+	db, err := store.Open(filepath.Join(*dataDir, dbFile))
 	if err != nil {
 		return err
 	}
 	defer func() { _ = db.Close() }()
+	opts.DB = db.DB
+
+	m := core.New(opts)
+	go func() {
+		m.Start(ctx)
+		m.Run(ctx)
+	}()
+	if *fakePreset == "" {
+		go loadVendors(ctx, m, *dataDir)
+	}
 
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           server.Handler(server.Config{Addr: *addr, Version: version, Static: web.Static}),
+		Handler:           server.Handler(server.Config{Addr: *addr, Version: version, Static: web.Static, Core: m}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
@@ -115,6 +155,43 @@ func requireLoopback(addr string) error {
 		return fmt.Errorf("--addr %q is not a loopback address, LAN mode is not available yet", addr)
 	}
 	return nil
+}
+
+func realOptions(dataDir string) core.Options {
+	return core.Options{
+		Drivers: driver.All(),
+		Locate:  discovery.Locate,
+		Fingerprint: func(ctx context.Context) (driver.Fingerprint, error) {
+			return discovery.Collect(ctx, discovery.Options{DataDir: dataDir, SSDPWait: 2 * time.Second})
+		},
+		HostMAC: discovery.HostMAC,
+		ARP:     discovery.ARPTable,
+	}
+}
+
+// fakeOptions wires the Manager to an in-memory router on a pretend network.
+func fakeOptions(r *fake.Router) core.Options {
+	return core.Options{
+		Drivers: []driver.Router{r},
+		Locate: func(context.Context) (string, string, error) {
+			return "192.168.1.1", "02:fa:ce:00:00:01", nil
+		},
+		Fingerprint: func(context.Context) (driver.Fingerprint, error) {
+			return driver.Fingerprint{GatewayIP: "192.168.1.1", Web: driver.WebInfo{Title: fake.PageTitle}}, nil
+		},
+		HostMAC: func(string) (string, error) { return fake.HostMAC, nil },
+		ARP:     func(context.Context) ([]discovery.ARPEntry, error) { return nil, nil },
+	}
+}
+
+// loadVendors loads the OUI list in the background, the first run downloads it.
+func loadVendors(ctx context.Context, m *core.Manager, dataDir string) {
+	oui, err := discovery.LoadOUI(ctx, dataDir)
+	if err != nil {
+		slog.Warn("MAC vendor list not available", "err", err)
+		return
+	}
+	m.SetVendorLookup(oui.Vendor)
 }
 
 func defaultDataDir() string {

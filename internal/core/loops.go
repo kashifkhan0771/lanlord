@@ -1,0 +1,41 @@
+package core
+
+import (
+	"context"
+	"log/slog"
+	"time"
+)
+
+// Background loop intervals. Device refreshes are a router login each, so
+// they are kept rare.
+const (
+	blockCheckEvery    = 30 * time.Second
+	deviceRefreshEvery = 5 * time.Minute
+)
+
+// Run ends timed blocks and refreshes devices (for new device alerts) until
+// ctx is done. Errors are logged, never retried in a tight loop.
+func (m *Manager) Run(ctx context.Context) {
+	blocks := time.NewTicker(blockCheckEvery)
+	devices := time.NewTicker(deviceRefreshEvery)
+	defer blocks.Stop()
+	defer devices.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-blocks.C:
+			if err := m.ExpireBlocks(ctx); err != nil {
+				slog.Warn("timed unblock failed, will try again", "err", err)
+			}
+		case <-devices.C:
+			if s := m.Status().State; s != StateReady && s != StateGeneric && s != StateGuest {
+				continue
+			}
+			if err := m.RefreshDevices(ctx); err != nil {
+				slog.Warn("device refresh failed", "err", err)
+			}
+		}
+	}
+}

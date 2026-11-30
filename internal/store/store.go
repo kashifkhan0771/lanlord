@@ -12,8 +12,59 @@ import (
 // migrations is the ordered list of schema changes. Version N is migrations[N-1].
 // Only append to this list. Editing or reordering an entry that already ran
 // on someone's machine leaves their database out of sync with the code.
+// All times are stored as RFC 3339 text in UTC.
 var migrations = []string{
-	// The first tables arrive with Phase 2 (devices, groups, snapshots).
+	// 1: router profiles, devices, groups, blocks, snapshots, alerts.
+	`
+	-- One row per router we have set up, keyed by gateway MAC (or "ip:<addr>"
+	-- when the MAC is unknown). Credentials live in the OS keychain, not here.
+	CREATE TABLE routers (
+		key          TEXT PRIMARY KEY,
+		driver_id    TEXT NOT NULL,
+		profile_json TEXT NOT NULL,
+		cert_hash    TEXT NOT NULL DEFAULT '',
+		updated_at   TEXT NOT NULL
+	);
+
+	CREATE TABLE groups (
+		name TEXT PRIMARY KEY
+	);
+
+	CREATE TABLE devices (
+		mac        TEXT PRIMARY KEY,
+		name       TEXT NOT NULL DEFAULT '',
+		group_name TEXT REFERENCES groups(name) ON UPDATE CASCADE ON DELETE SET NULL,
+		ip         TEXT NOT NULL DEFAULT '',
+		hostname   TEXT NOT NULL DEFAULT '',
+		conn       TEXT NOT NULL DEFAULT '',
+		first_seen TEXT NOT NULL,
+		last_seen  TEXT NOT NULL
+	);
+
+	-- until is NULL for a permanent block.
+	CREATE TABLE blocks (
+		mac        TEXT PRIMARY KEY,
+		until      TEXT,
+		created_at TEXT NOT NULL
+	);
+
+	CREATE TABLE snapshots (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		created_at TEXT NOT NULL,
+		reason     TEXT NOT NULL,
+		cap        TEXT NOT NULL,
+		data       TEXT NOT NULL
+	);
+
+	CREATE TABLE alerts (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		kind       TEXT NOT NULL,
+		mac        TEXT NOT NULL,
+		message    TEXT NOT NULL,
+		created_at TEXT NOT NULL,
+		read       INTEGER NOT NULL DEFAULT 0
+	);
+	`,
 }
 
 // Store wraps the database handle.

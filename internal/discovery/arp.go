@@ -36,7 +36,7 @@ func parseARPBSD(r io.Reader) []ARPEntry {
 		if m == nil {
 			continue
 		}
-		if mac := normalizeMAC(m[2]); mac != "" {
+		if mac := NormalizeMAC(m[2]); mac != "" {
 			out = append(out, ARPEntry{IP: m[1], MAC: mac})
 		}
 	}
@@ -60,7 +60,7 @@ func parseProcNetARP(r io.Reader) []ARPEntry {
 		if f[2] == "0x0" {
 			continue
 		}
-		if mac := normalizeMAC(f[3]); mac != "" {
+		if mac := NormalizeMAC(f[3]); mac != "" {
 			out = append(out, ARPEntry{IP: f[0], MAC: mac})
 		}
 	}
@@ -78,17 +78,17 @@ func parseARPWindows(r io.Reader) []ARPEntry {
 		if len(f) < 2 || strings.Count(f[0], ".") != 3 {
 			continue
 		}
-		if mac := normalizeMAC(f[1]); mac != "" {
+		if mac := NormalizeMAC(f[1]); mac != "" {
 			out = append(out, ARPEntry{IP: f[0], MAC: mac})
 		}
 	}
 	return out
 }
 
-// normalizeMAC turns "A4-2B-B0-1-2-3" or "a4:2b:b0:01:02:03" into
+// NormalizeMAC turns "A4-2B-B0-1-2-3" or "a4:2b:b0:01:02:03" into
 // "a4:2b:b0:01:02:03". It returns "" for anything that is not a usable
 // unicast MAC, including all zeros, broadcast and multicast.
-func normalizeMAC(s string) string {
+func NormalizeMAC(s string) string {
 	parts := strings.FieldsFunc(s, func(r rune) bool { return r == ':' || r == '-' })
 	if len(parts) != 6 {
 		return ""

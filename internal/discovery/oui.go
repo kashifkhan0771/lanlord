@@ -59,7 +59,7 @@ func (o *OUI) Vendor(mac string) string {
 // IsRandomMAC reports whether mac is locally administered. Phones and laptops
 // use these for privacy, so they have no vendor.
 func IsRandomMAC(mac string) bool {
-	m := normalizeMAC(mac)
+	m := NormalizeMAC(mac)
 	if m == "" {
 		return false
 	}

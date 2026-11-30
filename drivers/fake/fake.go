@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 	"sync"
 
@@ -44,6 +45,8 @@ type Router struct {
 	mu            sync.Mutex
 	loggedIn      bool
 	loginAttempts int
+	devices       []driver.Device
+	filter        driver.MACFilter
 }
 
 // New returns a fake router using the named preset.
@@ -52,7 +55,11 @@ func New(preset string) (*Router, error) {
 	if !ok {
 		return nil, fmt.Errorf("unknown fake preset %q, choose one of %v", preset, PresetNames())
 	}
-	return &Router{preset: p}, nil
+	return &Router{
+		preset:  p,
+		devices: slices.Clone(seedDevices),
+		filter:  driver.MACFilter{Mode: driver.MACFilterOff},
+	}, nil
 }
 
 // PresetNames lists the available presets, sorted.

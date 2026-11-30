@@ -1,0 +1,442 @@
+// Package core ties drivers, storage and rules together. The HTTP server and
+// background loops only talk to the router through a Manager.
+package core
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/kashifkhan0771/lanlord/driver"
+	"github.com/kashifkhan0771/lanlord/internal/detect"
+	"github.com/kashifkhan0771/lanlord/internal/discovery"
+	"github.com/kashifkhan0771/lanlord/internal/secrets"
+)
+
+// State is where the Manager is in connecting to the router.
+type State string
+
+// Manager states.
+const (
+	StateStarting    State = "starting"
+	StateNoGateway   State = "no_gateway"   // could not find a gateway
+	StateGeneric     State = "generic"      // no driver matched, ARP only
+	StateSetup       State = "setup_needed" // driver matched, need the password
+	StateLoginFailed State = "login_failed" // saved password stopped working
+	StateGuest       State = "guest"        // driver matched, user has no admin password
+	StateReady       State = "ready"
+)
+
+// Errors returned to the API.
+var (
+	ErrNotReady    = errors.New("the router is not connected yet")
+	ErrLoginFailed = errors.New("router login failed, enter the password again")
+	ErrNeedsAdmin  = errors.New("this needs the router admin password, unlock to use it")
+	ErrUnsupported = driver.ErrUnsupported
+	ErrNotFound    = errors.New("not found")
+	ErrInvalid     = errors.New("invalid input")
+)
+
+// Options are the Manager's dependencies. Tests swap them for fakes.
+type Options struct {
+	DB *sql.DB
+	// Drivers are the candidates for detection.
+	Drivers []driver.Router
+	// Locate returns the gateway IP and MAC cheaply, without fingerprinting.
+	Locate func(ctx context.Context) (ip, mac string, err error)
+	// Fingerprint collects every clue about the router (slow, a few seconds).
+	Fingerprint func(ctx context.Context) (driver.Fingerprint, error)
+	// HostMAC returns this computer's MAC on the gateway's subnet.
+	HostMAC func(gatewayIP string) (string, error)
+	// ARP reads the OS ARP table, used for devices in generic mode.
+	ARP func(ctx context.Context) ([]discovery.ARPEntry, error)
+	Now func() time.Time
+}
+
+// Status is what the UI needs to know about the connection.
+type Status struct {
+	State      State           `json:"state"`
+	Error      string          `json:"error,omitempty"`
+	GatewayIP  string          `json:"gateway_ip,omitempty"`
+	GatewayMAC string          `json:"gateway_mac,omitempty"`
+	HostMAC    string          `json:"host_mac,omitempty"`
+	DriverID   string          `json:"driver_id,omitempty"`
+	Profile    *driver.Profile `json:"profile,omitempty"`
+}
+
+// Manager owns the connection to the router.
+type Manager struct {
+	opts Options
+
+	// session serializes router sessions. Many routers allow only one admin
+	// login at a time, so we never run two.
+	session sync.Mutex
+
+	mu         sync.Mutex // guards everything below
+	state      State
+	err        string
+	key        string // routers table key
+	gatewayIP  string
+	gatewayMAC string
+	hostMAC    string
+	certHash   string
+	router     driver.Router
+	profile    *driver.Profile
+	vendor     func(mac string) string
+	live       map[string]driver.Device // last device list, by MAC
+	refreshed  time.Time
+}
+
+// New returns a Manager. Call Start before using it.
+func New(opts Options) *Manager {
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	return &Manager{opts: opts, state: StateStarting}
+}
+
+// SetVendorLookup sets the MAC vendor lookup, which may load after start.
+func (m *Manager) SetVendorLookup(f func(mac string) string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.vendor = f
+}
+
+// Status returns the current connection status.
+func (m *Manager) Status() Status {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := Status{
+		State:      m.state,
+		Error:      m.err,
+		GatewayIP:  m.gatewayIP,
+		GatewayMAC: m.gatewayMAC,
+		HostMAC:    m.hostMAC,
+		Profile:    m.profile,
+	}
+	if m.profile != nil {
+		s.DriverID = m.profile.DriverID
+	}
+	return s
+}
+
+// Start finds the router. A router we set up before is reused without
+// fingerprinting, and its saved password is tried once to refresh the
+// profile. Anything else goes through full detection.
+func (m *Manager) Start(ctx context.Context) {
+	ip, mac, err := m.opts.Locate(ctx)
+	if err != nil {
+		m.setState(StateNoGateway, err)
+		return
+	}
+	host, _ := m.opts.HostMAC(ip)
+
+	m.mu.Lock()
+	m.gatewayIP, m.gatewayMAC, m.hostMAC = ip, mac, host
+	m.key = routerKey(ip, mac)
+	m.mu.Unlock()
+
+	if m.startSaved(ctx) {
+		return
+	}
+	m.Detect(ctx)
+}
+
+// startSaved uses the saved profile for this router, if there is one.
+func (m *Manager) startSaved(ctx context.Context) bool {
+	saved, ok, err := m.loadRouter(ctx)
+	if err != nil || !ok {
+		return false
+	}
+	r := m.findDriver(saved.DriverID)
+	if r == nil {
+		return false // driver was removed, detect again
+	}
+	m.mu.Lock()
+	m.router, m.profile = r, &saved
+	m.mu.Unlock()
+
+	creds, err := m.loadCreds()
+	if err != nil {
+		// Saved without a password: the user chose guest mode before.
+		m.setState(StateGuest, nil)
+		return true
+	}
+	// One login to catch firmware updates that change the capabilities.
+	// On failure identify has already set the state.
+	if err := m.identify(ctx, creds); err == nil {
+		_ = m.saveRouter(ctx)
+	}
+	return true
+}
+
+// Detect fingerprints the router and picks a driver, forgetting any current
+// connection. It never logs in.
+func (m *Manager) Detect(ctx context.Context) {
+	fp, err := m.opts.Fingerprint(ctx)
+	if err != nil {
+		m.setState(StateNoGateway, err)
+		return
+	}
+	best, score := detect.Best(fp, m.opts.Drivers)
+
+	m.mu.Lock()
+	m.certHash = fp.Web.TLSCertHash
+	m.router = best
+	if best == nil {
+		p := genericProfile()
+		m.profile = &p
+		m.state, m.err = StateGeneric, ""
+	} else {
+		meta := best.Meta()
+		m.profile = &driver.Profile{
+			DriverID:   meta.ID,
+			Confidence: score,
+			// Best guess until login reads the real info.
+			Info: driver.RouterInfo{Vendor: meta.Vendor, Model: fp.SSDP.ModelName},
+		}
+		m.state, m.err = StateSetup, ""
+	}
+	m.mu.Unlock()
+}
+
+// Guest continues without the admin password. Lanlord shows what it can
+// read without logging in and saves the router, so the next start goes
+// straight to guest mode. Setup unlocks the rest later.
+func (m *Manager) Guest(ctx context.Context) error {
+	m.mu.Lock()
+	r := m.router
+	if r == nil || m.profile == nil {
+		m.mu.Unlock()
+		return ErrNotReady
+	}
+	p := guestProfile(r.Meta(), m.profile)
+	m.profile = &p
+	m.state, m.err = StateGuest, ""
+	m.mu.Unlock()
+	return m.saveRouter(ctx)
+}
+
+// Setup logs in with creds, once. On success the password goes to the OS
+// keychain and the profile to the database.
+func (m *Manager) Setup(ctx context.Context, creds driver.Credentials) error {
+	m.mu.Lock()
+	r := m.router
+	m.mu.Unlock()
+	if r == nil {
+		return ErrNotReady
+	}
+	if err := m.identify(ctx, creds); err != nil {
+		return err
+	}
+	if err := m.saveCreds(creds); err != nil {
+		return fmt.Errorf("save password to keychain: %w", err)
+	}
+	return m.saveRouter(ctx)
+}
+
+// identify logs in once and refreshes the profile.
+func (m *Manager) identify(ctx context.Context, creds driver.Credentials) error {
+	m.session.Lock()
+	defer m.session.Unlock()
+
+	m.mu.Lock()
+	r := m.router
+	score := 1.0
+	if m.profile != nil && m.profile.Confidence > 0 {
+		score = m.profile.Confidence
+	}
+	m.mu.Unlock()
+
+	p, err := detect.Identify(ctx, r, score, creds)
+	if errors.Is(err, detect.ErrLogin) {
+		m.setState(StateLoginFailed, err)
+		return ErrLoginFailed
+	}
+	if err != nil {
+		m.setState(StateLoginFailed, err)
+		return err
+	}
+	m.mu.Lock()
+	m.profile = &p
+	m.state, m.err = StateReady, ""
+	m.mu.Unlock()
+	return nil
+}
+
+// withRouter logs in, runs fn and logs out. If the login fails, the state
+// becomes StateLoginFailed and every later call fails fast until the user
+// enters the password again. There is no automatic retry, because repeated
+// bad logins lock many routers.
+func (m *Manager) withRouter(ctx context.Context, fn func(r driver.Router) error) error {
+	m.session.Lock()
+	defer m.session.Unlock()
+
+	m.mu.Lock()
+	state, r := m.state, m.router
+	m.mu.Unlock()
+	switch state {
+	case StateReady:
+	case StateLoginFailed:
+		return ErrLoginFailed
+	case StateGuest:
+		return ErrNeedsAdmin
+	default:
+		return ErrNotReady
+	}
+
+	creds, err := m.loadCreds()
+	if err != nil {
+		m.setState(StateSetup, err)
+		return ErrNotReady
+	}
+	if err := r.Login(ctx, creds); err != nil {
+		m.setState(StateLoginFailed, err)
+		return ErrLoginFailed
+	}
+	defer func() { _ = r.Logout(ctx) }()
+	return fn(r)
+}
+
+// can reports whether the profile says capability id works.
+func (m *Manager) can(id driver.CapID) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.profile == nil {
+		return false
+	}
+	switch m.profile.Caps[id].Status {
+	case driver.Supported, driver.Partial:
+		return true
+	}
+	return false
+}
+
+func (m *Manager) setState(s State, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.state = s
+	m.err = ""
+	if err != nil {
+		m.err = err.Error()
+	}
+}
+
+func (m *Manager) findDriver(id string) driver.Router {
+	for _, d := range m.opts.Drivers {
+		if d.Meta().ID == id {
+			return d
+		}
+	}
+	return nil
+}
+
+func (m *Manager) now() time.Time { return m.opts.Now().UTC() }
+
+// routerKey identifies a router. The MAC survives DHCP and IP changes, the
+// IP is a fallback for when the OS hides the ARP table.
+func routerKey(ip, mac string) string {
+	if mac != "" {
+		return mac
+	}
+	return "ip:" + ip
+}
+
+// guestProfile shows what the driver could do once unlocked, but lists
+// devices from the ARP table, the only thing readable without a login.
+func guestProfile(meta driver.Meta, cur *driver.Profile) driver.Profile {
+	caps := make(map[driver.CapID]driver.Capability, len(driver.AllCaps))
+	for _, id := range driver.AllCaps {
+		c, ok := meta.Caps[id]
+		if !ok || c.Status == driver.Unknown {
+			c = driver.Capability{Status: driver.Unsupported, Note: "Lanlord cannot do this on your router yet."}
+		}
+		caps[id] = c
+	}
+	caps[driver.CapDevices] = driver.Capability{
+		Status: driver.Partial,
+		Note:   "Guest mode reads this computer's ARP table, so idle devices may be missing. Unlock for the router's own list.",
+	}
+	return driver.Profile{Info: cur.Info, DriverID: meta.ID, Confidence: cur.Confidence, Caps: caps}
+}
+
+func genericProfile() driver.Profile {
+	caps := make(map[driver.CapID]driver.Capability, len(driver.AllCaps))
+	for _, id := range driver.AllCaps {
+		caps[id] = driver.Capability{Status: driver.Unsupported, Note: "Needs a driver for your router."}
+	}
+	caps[driver.CapDevices] = driver.Capability{
+		Status: driver.Partial,
+		Note:   "Read from this computer's ARP table, so idle devices may be missing.",
+	}
+	return driver.Profile{DriverID: "generic", Caps: caps}
+}
+
+// Credentials are stored in the keychain under the router key.
+func (m *Manager) credAccount() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return "router:" + m.key
+}
+
+func (m *Manager) loadCreds() (driver.Credentials, error) {
+	var c driver.Credentials
+	s, err := secrets.Get(m.credAccount())
+	if err != nil {
+		return c, err
+	}
+	err = json.Unmarshal([]byte(s), &c)
+	return c, err
+}
+
+func (m *Manager) saveCreds(c driver.Credentials) error {
+	b, err := json.Marshal(c) //nolint:gosec // goes only to the OS keychain
+	if err != nil {
+		return err
+	}
+	return secrets.Set(m.credAccount(), string(b))
+}
+
+func (m *Manager) loadRouter(ctx context.Context) (driver.Profile, bool, error) {
+	m.mu.Lock()
+	key := m.key
+	m.mu.Unlock()
+
+	var p driver.Profile
+	var data string
+	err := m.opts.DB.QueryRowContext(ctx, `SELECT profile_json FROM routers WHERE key = ?`, key).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, false, nil
+	}
+	if err != nil {
+		return p, false, err
+	}
+	if err := json.Unmarshal([]byte(data), &p); err != nil {
+		return p, false, err
+	}
+	return p, true, nil
+}
+
+func (m *Manager) saveRouter(ctx context.Context) error {
+	m.mu.Lock()
+	key, cert, p := m.key, m.certHash, m.profile
+	m.mu.Unlock()
+	if p == nil {
+		return ErrNotReady
+	}
+	data, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	_, err = m.opts.DB.ExecContext(ctx, `
+		INSERT INTO routers (key, driver_id, profile_json, cert_hash, updated_at) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT(key) DO UPDATE SET driver_id = excluded.driver_id, profile_json = excluded.profile_json,
+			cert_hash = CASE WHEN excluded.cert_hash != '' THEN excluded.cert_hash ELSE routers.cert_hash END,
+			updated_at = excluded.updated_at`,
+		key, p.DriverID, string(data), cert, m.now().Format(time.RFC3339))
+	return err
+}
