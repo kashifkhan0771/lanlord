@@ -15,12 +15,13 @@ const (
 	CapWiFi         CapID = "wifi"
 	CapGuestWiFi    CapID = "guest_wifi"
 	CapBandwidth    CapID = "bandwidth"
+	CapSecurity     CapID = "security"
 )
 
 // AllCaps lists every capability in display order.
 var AllCaps = []CapID{
 	CapDevices, CapBlockDevice, CapMACFilter, CapSiteFilter, CapDNS,
-	CapConfigBackup, CapReboot, CapWiFi, CapGuestWiFi, CapBandwidth,
+	CapConfigBackup, CapReboot, CapWiFi, CapGuestWiFi, CapSecurity, CapBandwidth,
 }
 
 // CapStatus is how well a capability works on a router.

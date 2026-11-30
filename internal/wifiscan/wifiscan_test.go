@@ -42,7 +42,7 @@ func TestParseProfiler(t *testing.T) {
 		t.Fatalf("networks = %+v", r.Networks)
 	}
 	cur := r.Networks[0]
-	if !cur.Current || cur.Channel != 153 || cur.Band != "5ghz" || cur.Strength != 68 || cur.SSID != "" {
+	if !cur.Current || cur.Channel != 153 || cur.Band != "5ghz" || cur.Strength != 68 || cur.SSID != "" || cur.Security != "WPA2 Personal" {
 		t.Errorf("current = %+v", cur)
 	}
 	if n := r.Networks[2]; n.SSID != "Neighbor Net" || n.Channel != 6 || n.Band != "2.4ghz" || n.Current {
@@ -57,9 +57,9 @@ func TestParseProfiler(t *testing.T) {
 }
 
 func TestParseNmcli(t *testing.T) {
-	out := "*:Home\\:Net:36:80\n :Cafe:6:45\n :Other:1:20\n :bad:x:1\n"
+	out := "*:Home\\:Net:36:80:WPA2 WPA3\n :Cafe:6:45:\n :Other:1:20\n :bad:x:1\n"
 	r := ParseNmcli(out)
-	if len(r.Networks) != 3 || r.Networks[0].SSID != "Home:Net" || !r.Networks[0].Current || r.Networks[0].Band != "5ghz" || r.Networks[1].Strength != 45 {
+	if len(r.Networks) != 3 || r.Networks[0].SSID != "Home:Net" || !r.Networks[0].Current || r.Networks[0].Band != "5ghz" || r.Networks[1].Strength != 45 || r.Networks[0].Security != "WPA2 WPA3" {
 		t.Errorf("networks = %+v", r.Networks)
 	}
 }
@@ -90,7 +90,7 @@ SSID 2 :
 	if len(r.Networks) != 3 {
 		t.Fatalf("networks = %+v", r.Networks)
 	}
-	if n := r.Networks[0]; n.SSID != "Home" || n.Channel != 44 || n.Band != "5ghz" || n.Strength != 88 {
+	if n := r.Networks[0]; n.SSID != "Home" || n.Channel != 44 || n.Band != "5ghz" || n.Strength != 88 || n.Security != "WPA2-Personal" {
 		t.Errorf("first = %+v", n)
 	}
 	if n := r.Networks[1]; n.Channel != 6 || n.Band != "2.4ghz" {

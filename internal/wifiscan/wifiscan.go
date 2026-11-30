@@ -22,6 +22,8 @@ type Network struct {
 	Band     string `json:"band"`     // "2.4ghz", "5ghz" or "6ghz"
 	Strength int    `json:"strength"` // 0 to 100, 0 when unknown
 	Current  bool   `json:"current"`  // the network this computer is on
+	// Security is the OS's own wording, for example "WPA2 Personal".
+	Security string `json:"security,omitempty"`
 }
 
 // Result is one scan.
@@ -93,6 +95,8 @@ func ParseProfiler(out string) Result {
 			if m := profilerChannel.FindStringSubmatch(line); m != nil {
 				cur.Channel, _ = strconv.Atoi(m[1])
 				cur.Band = map[string]string{"2": "2.4ghz", "5": "5ghz", "6": "6ghz"}[m[2]]
+			} else if v, ok := strings.CutPrefix(line, "Security:"); ok {
+				cur.Security = strings.TrimSpace(v)
 			} else if m := profilerSignal.FindStringSubmatch(line); m != nil {
 				dbm, _ := strconv.Atoi(m[1])
 				cur.Strength = strengthFromDBM(dbm)
@@ -106,7 +110,7 @@ func ParseProfiler(out string) Result {
 	return res
 }
 
-// ParseNmcli reads `nmcli -t -f IN-USE,SSID,CHAN,SIGNAL dev wifi list`
+// ParseNmcli reads `nmcli -t -f IN-USE,SSID,CHAN,SIGNAL,SECURITY dev wifi list`
 // output (Linux). Fields are colon separated, with colons in names escaped.
 func ParseNmcli(out string) Result {
 	var res Result
@@ -120,7 +124,11 @@ func ParseNmcli(out string) Result {
 			continue
 		}
 		sig, _ := strconv.Atoi(f[3])
-		res.Networks = append(res.Networks, Network{SSID: f[1], Channel: ch, Band: BandOf(ch), Strength: sig, Current: f[0] == "*"})
+		n := Network{SSID: f[1], Channel: ch, Band: BandOf(ch), Strength: sig, Current: f[0] == "*"}
+		if len(f) > 4 {
+			n.Security = f[4]
+		}
+		res.Networks = append(res.Networks, n)
 	}
 	return res
 }
@@ -148,13 +156,14 @@ var (
 	netshSignal  = regexp.MustCompile(`^Signal\s*:\s*(\d+)%`)
 	netshChannel = regexp.MustCompile(`^Channel\s*:\s*(\d+)`)
 	netshBand    = regexp.MustCompile(`^Band\s*:\s*([\d.]+)\s*GHz`)
+	netshAuth    = regexp.MustCompile(`^Authentication\s*:\s*(.+)$`)
 )
 
 // ParseNetsh reads `netsh wlan show networks mode=bssid` output (Windows).
 // Each BSSID is one radio, so one network name can give several entries.
 func ParseNetsh(out string) Result {
 	var res Result
-	ssid := ""
+	ssid, auth := "", ""
 	var cur *Network
 	flush := func() {
 		if cur != nil && cur.Channel > 0 {
@@ -170,10 +179,12 @@ func ParseNetsh(out string) Result {
 		switch {
 		case netshSSID.MatchString(line):
 			flush()
-			ssid = netshSSID.FindStringSubmatch(line)[1]
+			ssid, auth = netshSSID.FindStringSubmatch(line)[1], ""
+		case netshAuth.MatchString(line):
+			auth = strings.TrimSpace(netshAuth.FindStringSubmatch(line)[1])
 		case strings.HasPrefix(line, "BSSID"):
 			flush()
-			cur = &Network{SSID: ssid}
+			cur = &Network{SSID: ssid, Security: auth}
 		case cur != nil:
 			if m := netshSignal.FindStringSubmatch(line); m != nil {
 				cur.Strength, _ = strconv.Atoi(m[1])

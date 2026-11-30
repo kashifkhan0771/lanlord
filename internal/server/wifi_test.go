@@ -44,3 +44,26 @@ func TestWiFiAPI(t *testing.T) {
 		t.Errorf("update = %d %v", code, v)
 	}
 }
+
+func TestSecurityAPI(t *testing.T) {
+	c := newClient(t, "full")
+	c.setup()
+	var rep struct {
+		Problems int
+		Checks   []struct{ ID, Status, Fix string }
+	}
+	if code := c.call("POST", "/api/v1/security/check", nil, &rep); code != 200 || rep.Problems == 0 {
+		t.Fatalf("check = %d %+v", code, rep)
+	}
+	before := rep.Problems
+	if code := c.call("POST", "/api/v1/security/fix/wps", nil, &rep); code != 200 || rep.Problems != before-1 {
+		t.Errorf("fix wps = %d, problems %d -> %d", code, before, rep.Problems)
+	}
+	var e apiError
+	if code := c.call("POST", "/api/v1/security/fix/nope", nil, &e); code != http.StatusBadRequest {
+		t.Errorf("unknown fix = %d %+v", code, e)
+	}
+	if code := c.call("PUT", "/api/v1/security/default-password", map[string]bool{"still_default": true}, &rep); code != 200 {
+		t.Errorf("answer = %d", code)
+	}
+}

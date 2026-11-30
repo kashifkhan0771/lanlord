@@ -18,6 +18,7 @@
         "guest_wifi": "supported",
         "mac_filter": "supported",
         "reboot": "supported",
+        "security": "supported",
         "site_filter": "supported",
         "wifi": "supported"
       },

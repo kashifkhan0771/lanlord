@@ -12,11 +12,12 @@ const features = [
   { id: "dns", title: "Category blocker", text: "Block adult, malware or ad sites for the whole house.", page: "#/category-blocker", icon: "layers" },
   { id: "config_backup", title: "Backups", text: "Save router settings and restore them.", page: "#/backups", icon: "backup" },
   { id: "wifi", title: "Wi-Fi", text: "Names, passwords, QR codes and the quietest channel.", page: "#/wifi", icon: "wifi" },
+  { id: "security", title: "Security check", text: "WPS, remote access, UPnP and weak Wi-Fi, with one-click fixes.", page: "#/security", icon: "lock" },
   { id: "reboot", title: "Reboot", text: "Restart the router now or every week.", page: "#/network", icon: "power" },
 ];
 
 // Planned features, shown in one slim row so nothing looks broken.
-const planned = [["sparkle", "Security check"], ["devices", "Schedules per group"]];
+const planned = [["devices", "Schedules per group"]];
 
 export async function dashboardView(status) {
   const guest = status.state === "guest";

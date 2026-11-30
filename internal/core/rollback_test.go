@@ -159,8 +159,8 @@ func TestSaveSnapshotManual(t *testing.T) {
 	e := newEnv(t, "full")
 	m := e.ready()
 	n, err := m.SaveSnapshot(context.Background())
-	if err != nil || n != 5 {
-		t.Errorf("saved %d, %v; want 5 (MAC filter, sites, DNS, blocks, Wi-Fi)", n, err)
+	if err != nil || n != 6 {
+		t.Errorf("saved %d, %v; want 6 (MAC filter, sites, DNS, blocks, Wi-Fi, security)", n, err)
 	}
 	e2 := newEnv(t, "minimal")
 	if _, err := e2.ready().SaveSnapshot(context.Background()); !errors.Is(err, ErrUnsupported) {

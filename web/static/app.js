@@ -11,6 +11,7 @@ import { dnsBlockerView } from "./views/dnsblocker.js";
 import { networkView } from "./views/network.js";
 import { backupsView } from "./views/backups.js";
 import { wifiView } from "./views/wifi.js";
+import { securityView } from "./views/security.js";
 import { icon } from "./icons.js";
 import { mark } from "./art.js";
 
@@ -31,6 +32,7 @@ const routes = {
   "#/category-blocker": ["category-blocker", dnsBlockerView],
   "#/wifi": ["wifi", wifiView],
   "#/network": ["network", networkView],
+  "#/security": ["security", securityView],
   "#/backups": ["backups", backupsView],
 };
 
