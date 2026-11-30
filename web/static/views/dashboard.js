@@ -7,8 +7,8 @@ const features = [
   { id: "devices", title: "Connected devices", text: "See who is on your network.", page: "#/devices" },
   { id: "block_device", title: "Block devices", text: "Kick a device off, for good or for a while.", page: "#/devices" },
   { id: "mac_filter", title: "MAC filter", text: "Allow or block devices by hardware address.", page: "#/mac-filter" },
-  { id: "site_filter", title: "Site filter", text: "Block specific websites." },
-  { id: "dns", title: "Category blocker", text: "Block adult, malware or ad sites for the whole house." },
+  { id: "site_filter", title: "Site filter", text: "Block specific websites.", page: "#/site-filter" },
+  { id: "dns", title: "Category blocker", text: "Block adult, malware or ad sites for the whole house.", page: "#/category-blocker" },
   { id: "config_backup", title: "Backups", text: "Save router settings and restore them." },
   { id: "reboot", title: "Reboot", text: "Restart the router now or on a schedule." },
   { id: "wifi", title: "Wi-Fi settings", text: "Channels, names and passwords." },
@@ -64,7 +64,10 @@ export async function dashboardView(status) {
 function featureCard(f, cap, guest, status) {
   const available = canUse(status, f.id);
   let footer = null;
-  if (available && guest && f.id !== "devices") {
+  if (!available && (f.id === "site_filter" || f.id === "dns")) {
+    // These pages explain what to do instead, so link them even when off.
+    footer = h("a", { class: "link", href: f.page }, "What can I do?");
+  } else if (available && guest && f.id !== "devices") {
     footer = h("a", { class: "lock", href: "#/unlock" }, "Needs admin password, unlock");
   } else if (available && f.page) {
     footer = h("a", { class: "link", href: f.page }, "Open");

@@ -222,3 +222,42 @@ func TestGuestAPI(t *testing.T) {
 		t.Errorf("after unlock: %s", s.State)
 	}
 }
+
+func TestSiteFilterAPI(t *testing.T) {
+	c := newClient(t, "limited")
+	c.setup()
+	var v core.SiteFilterView
+	if code := c.call("POST", "/api/v1/sitefilter", map[string]string{"domain": "https://www.tiktok.com/"}, &v); code != 200 || v.Used != 3 || v.Max != 12 {
+		t.Fatalf("add: %d %+v", code, v)
+	}
+	var e apiError
+	if code := c.call("POST", "/api/v1/sitefilter", map[string]string{"domain": "not a site"}, &e); code != 400 || e.Code != "invalid" {
+		t.Errorf("bad domain: %d %+v", code, e)
+	}
+	if code := c.call("DELETE", "/api/v1/sitefilter/tiktok.com", nil, &v); code != 200 || v.Used != 0 {
+		t.Errorf("remove: %d %+v", code, v)
+	}
+}
+
+func TestDNSAPI(t *testing.T) {
+	c := newClient(t, "full")
+	c.setup()
+	var st core.CategoryState
+	if code := c.call("PUT", "/api/v1/dns", map[string]string{"preset": "adult"}, &st); code != 200 || st.Preset != "adult" {
+		t.Fatalf("set: %d %+v", code, st)
+	}
+	var v struct{ Outcome string }
+	if code := c.call("POST", "/api/v1/dns/verify", nil, &v); code != 200 || v.Outcome != "unverified" {
+		t.Errorf("verify in fake mode: %d %+v", code, v)
+	}
+	if code := c.call("PUT", "/api/v1/dns", map[string]string{"preset": "off"}, &st); code != 200 || st.Router.Mode != driver.DNSAuto {
+		t.Errorf("off: %d %+v", code, st)
+	}
+
+	locked := newClient(t, "limited")
+	locked.setup()
+	var e apiError
+	if code := locked.call("GET", "/api/v1/dns", nil, &e); code != 409 || e.Code != "not_supported" {
+		t.Errorf("locked DNS: %d %+v", code, e)
+	}
+}

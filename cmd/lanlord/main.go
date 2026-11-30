@@ -22,6 +22,7 @@ import (
 	"github.com/kashifkhan0771/lanlord/drivers/fake"
 	"github.com/kashifkhan0771/lanlord/internal/core"
 	"github.com/kashifkhan0771/lanlord/internal/discovery"
+	"github.com/kashifkhan0771/lanlord/internal/filter"
 	"github.com/kashifkhan0771/lanlord/internal/server"
 	"github.com/kashifkhan0771/lanlord/internal/store"
 	"github.com/kashifkhan0771/lanlord/web"
@@ -164,8 +165,9 @@ func realOptions(dataDir string) core.Options {
 		Fingerprint: func(ctx context.Context) (driver.Fingerprint, error) {
 			return discovery.Collect(ctx, discovery.Options{DataDir: dataDir, SSDPWait: 2 * time.Second})
 		},
-		HostMAC: discovery.HostMAC,
-		ARP:     discovery.ARPTable,
+		HostMAC:   discovery.HostMAC,
+		ARP:       discovery.ARPTable,
+		DNSLookup: filter.DNSLookup,
 	}
 }
 

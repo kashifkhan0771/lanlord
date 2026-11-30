@@ -14,6 +14,7 @@ import (
 	"github.com/kashifkhan0771/lanlord/driver"
 	"github.com/kashifkhan0771/lanlord/internal/detect"
 	"github.com/kashifkhan0771/lanlord/internal/discovery"
+	"github.com/kashifkhan0771/lanlord/internal/filter"
 	"github.com/kashifkhan0771/lanlord/internal/secrets"
 )
 
@@ -54,7 +55,10 @@ type Options struct {
 	HostMAC func(gatewayIP string) (string, error)
 	// ARP reads the OS ARP table, used for devices in generic mode.
 	ARP func(ctx context.Context) ([]discovery.ARPEntry, error)
-	Now func() time.Time
+	// DNSLookup checks that the Category Blocker works. Nil skips the check,
+	// which is what fake mode does since a fake router cannot change real DNS.
+	DNSLookup filter.Lookup
+	Now       func() time.Time
 }
 
 // Status is what the UI needs to know about the connection.
@@ -314,6 +318,22 @@ func (m *Manager) can(id driver.CapID) bool {
 		return true
 	}
 	return false
+}
+
+// limit returns an int limit of capability id, or 0 when there is none.
+func (m *Manager) limit(id driver.CapID, key string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.profile == nil {
+		return 0
+	}
+	switch v := m.profile.Caps[id].Limits[key].(type) {
+	case int:
+		return v
+	case float64: // limits read back from the saved JSON profile
+		return int(v)
+	}
+	return 0
 }
 
 func (m *Manager) setState(s State, err error) {

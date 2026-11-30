@@ -4,12 +4,16 @@ import { setupView } from "./views/setup.js";
 import { dashboardView } from "./views/dashboard.js";
 import { devicesView } from "./views/devices.js";
 import { macFilterView } from "./views/macfilter.js";
+import { siteFilterView } from "./views/sitefilter.js";
+import { dnsBlockerView } from "./views/dnsblocker.js";
 
 const $ = (id) => document.getElementById(id);
 const routes = {
   "#/": ["dashboard", dashboardView],
   "#/devices": ["devices", devicesView],
   "#/mac-filter": ["mac-filter", macFilterView],
+  "#/site-filter": ["site-filter", siteFilterView],
+  "#/category-blocker": ["category-blocker", dnsBlockerView],
 };
 
 let rendering = 0;

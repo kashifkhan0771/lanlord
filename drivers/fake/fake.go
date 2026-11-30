@@ -47,6 +47,8 @@ type Router struct {
 	loginAttempts int
 	devices       []driver.Device
 	filter        driver.MACFilter
+	sites         []string
+	dns           driver.DNSConfig
 }
 
 // New returns a fake router using the named preset.
@@ -59,6 +61,7 @@ func New(preset string) (*Router, error) {
 		preset:  p,
 		devices: slices.Clone(seedDevices),
 		filter:  driver.MACFilter{Mode: driver.MACFilterOff},
+		dns:     ispDNS(),
 	}, nil
 }
 

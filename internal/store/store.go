@@ -65,6 +65,16 @@ var migrations = []string{
 		read       INTEGER NOT NULL DEFAULT 0
 	);
 	`,
+
+	// 2: the router's DNS from before the Category Blocker first changed
+	// it, so turning it off restores that and not an earlier preset.
+	`
+	CREATE TABLE dns_original (
+		id       INTEGER PRIMARY KEY CHECK (id = 1),
+		config   TEXT NOT NULL,
+		saved_at TEXT NOT NULL
+	);
+	`,
 }
 
 // Store wraps the database handle.
