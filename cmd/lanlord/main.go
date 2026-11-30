@@ -26,6 +26,7 @@ const usage = `Usage: lanlord <command> [flags]
 
 Commands:
   serve     Start the dashboard
+  detect    Find the router and show which driver matches (no login)
   version   Print the version
 `
 
@@ -38,6 +39,8 @@ func main() {
 	switch os.Args[1] {
 	case "serve":
 		err = serve(os.Args[2:])
+	case "detect":
+		err = runDetect(os.Args[2:])
 	case "version":
 		fmt.Println(version)
 	case "-h", "--help", "help":
