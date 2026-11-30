@@ -57,8 +57,8 @@ Out of scope:
   Lanlord's database or logs.
 - Its connection to the router can reach only the router, and accepts the
   router's own certificate for the router only.
-- Captures and reports go through a redaction step that masks passwords,
-  tokens, cookies, public IP addresses and device MAC addresses. Logs hold
-  only short error messages, never request bodies or passwords.
+- Logs, captures and reports go through a redaction step that masks
+  passwords, tokens, cookies, public IP addresses and device MAC addresses.
+  Logs hold only short error messages, never request bodies.
 - It saves a snapshot before every change it makes, so changes can be
   rolled back, and it tries the router password once and never again.

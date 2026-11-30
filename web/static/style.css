@@ -654,3 +654,12 @@ input.name::placeholder { color: var(--text); opacity: 0.8; }
 @media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
 details.manual summary { cursor: pointer; font-weight: 600; }
 details.manual[open] summary { margin-bottom: 8px; }
+
+/* Schedules */
+.schedules li { align-items: center; }
+.schedule-form { display: grid; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line-soft); }
+.schedule-form > .btn { justify-self: start; }
+input[type="time"] { color-scheme: dark; }
+.day-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.day-chip { height: 34px; min-width: 50px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line); background: rgba(10, 8, 18, 0.55); color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.day-chip.on { background: var(--grad); border-color: transparent; color: #fff; }

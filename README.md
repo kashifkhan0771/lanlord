@@ -11,19 +11,34 @@ way its own admin page does, and gives you one clean dashboard for it.
 ## What it does
 
 - **Devices:** see who is on your network, name and group devices, get
-  alerts for new ones, block a device for good or for a while.
+  alerts for new ones, and block a device for good or for a while.
+- **Schedules:** block a group of devices at set times, like the kids'
+  phones on school nights.
 - **Filters:** MAC filter, website blocking, and family or malware
   blocking through DNS presets.
+- **Wi-Fi:** see each network's security, show the password or a QR code to
+  join, change the name, password or channel, and turn the guest network on
+  or off. A channel scan from your computer finds the quietest channel.
+- **Security check:** default admin password, remote management, WPS, weak
+  Wi-Fi encryption, an open guest network and UPnP, each with a plain
+  explanation and a one-click fix where the router allows it.
 - **Network:** speed tests with history, a step by step check that tells you
-  whether the problem is your Wi-Fi, your router or your ISP, and an outage
-  log you can send to your ISP as CSV.
+  whether the problem is your Wi-Fi, your router or your ISP, an outage log
+  you can send to your ISP as CSV, and, on routers that answer UPnP, link
+  status, traffic and the ports apps have opened.
+- **Router:** reboot now or every week, and a flag when the firmware is
+  known to be old.
 - **Backups:** save and restore the router's config, and roll back any change
   Lanlord made.
 - **Guest mode:** no admin password? You can still see devices, run speed
-  tests and check your connection.
+  tests, scan Wi-Fi channels and check your connection.
+- **Record my router:** no driver for your router yet? Lanlord records its
+  admin page while you click through a short checklist, and saves only a
+  cleaned copy you can share so a driver can be built.
 
 What works depends on your router. Lanlord checks each feature on your router
-and says plainly what is supported.
+and says plainly what is supported. A demo mode on the start page lets you
+try everything on a pretend router.
 
 ## Supported routers
 

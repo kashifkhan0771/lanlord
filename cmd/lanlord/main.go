@@ -22,6 +22,7 @@ import (
 	"github.com/kashifkhan0771/lanlord/internal/diagnostics"
 	"github.com/kashifkhan0771/lanlord/internal/discovery"
 	"github.com/kashifkhan0771/lanlord/internal/filter"
+	"github.com/kashifkhan0771/lanlord/internal/redact"
 	"github.com/kashifkhan0771/lanlord/internal/secrets"
 	"github.com/kashifkhan0771/lanlord/internal/server"
 	"github.com/kashifkhan0771/lanlord/internal/speedtest"
@@ -44,6 +45,10 @@ Commands:
 `
 
 func main() {
+	// Every log line goes through redaction: router errors can quote URLs,
+	// tokens and addresses.
+	slog.SetDefault(slog.New(redact.NewHandler(slog.NewTextHandler(os.Stderr, nil))))
+
 	if len(os.Args) < 2 {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)

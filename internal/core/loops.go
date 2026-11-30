@@ -37,6 +37,7 @@ func (m *Manager) Run(ctx context.Context) {
 			}
 		case <-schedules.C:
 			m.checkRebootSchedule(ctx)
+			m.runSchedules(ctx)
 		case <-devices.C:
 			if s := m.Status().State; s != StateReady && s != StateGeneric && s != StateGuest {
 				continue

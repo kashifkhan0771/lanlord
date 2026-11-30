@@ -1,7 +1,9 @@
 package server
 
 import (
+	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -92,5 +94,34 @@ func TestRecordAPIRefusesDemo(t *testing.T) {
 	}
 	if code := c.call("GET", "/api/v1/captures/router-1.redacted.har", nil, &e); code != 409 {
 		t.Errorf("download in demo = %d", code)
+	}
+}
+
+func TestSchedulesAPI(t *testing.T) {
+	c := newClient(t, "full")
+	c.setup()
+	if code := c.call("POST", "/api/v1/groups", map[string]string{"name": "Kids"}, nil); code >= 300 {
+		t.Fatalf("add group %d", code)
+	}
+	var list []struct {
+		ID    int64
+		Group string
+		Days  []int
+	}
+	body := map[string]any{"group": "Kids", "days": []int{5, 1}, "start": "23:00", "end": "07:00", "enabled": true}
+	if code := c.call("POST", "/api/v1/schedules", body, &list); code != 200 || len(list) != 1 || list[0].Days[0] != 1 {
+		t.Fatalf("add = %d %+v", code, list)
+	}
+	id := list[0].ID
+	body["days"] = []int{0}
+	if code := c.call("PUT", "/api/v1/schedules/"+strconv.FormatInt(id, 10), body, &list); code != 200 || list[0].Days[0] != 0 {
+		t.Errorf("update = %d %+v", code, list)
+	}
+	var e apiError
+	if code := c.call("POST", "/api/v1/schedules", map[string]any{"group": "Kids", "days": []int{}, "start": "23:00", "end": "07:00"}, &e); code != http.StatusBadRequest {
+		t.Errorf("no days = %d %+v", code, e)
+	}
+	if code := c.call("DELETE", "/api/v1/schedules/"+strconv.FormatInt(id, 10), nil, &list); code != 200 || len(list) != 0 {
+		t.Errorf("delete = %d %+v", code, list)
 	}
 }

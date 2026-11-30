@@ -17,7 +17,7 @@ const features = [
 ];
 
 // Planned features, shown in one slim row so nothing looks broken.
-const planned = [["devices", "Schedules per group"]];
+const planned = [];
 
 export async function dashboardView(status) {
   const guest = status.state === "guest";
@@ -42,7 +42,7 @@ export async function dashboardView(status) {
       healthCard(health)),
     h("h3", { class: "section-title" }, "Features"),
     h("div", { class: "features" }, features.map((f) => featureCard(f, status, guest))),
-    h("div", { class: "planned" },
+    planned.length > 0 && h("div", { class: "planned" },
       h("span", { class: "muted small" }, "Coming soon"),
       planned.map(([ic, label]) => h("span", { class: "chip" }, icon(ic, 14), label))),
   );

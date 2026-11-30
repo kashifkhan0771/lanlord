@@ -124,6 +124,23 @@ var migrations = []string{
 		note       TEXT NOT NULL DEFAULT ''
 	);
 	`,
+
+	// 5: block schedules per device group. Times are local "HH:MM", days a
+	// comma list of weekday numbers (0 is Sunday) on which a window starts.
+	// last_applied is the start of the last window Lanlord applied, so each
+	// window blocks once and a manual unblock holds until the next one.
+	`
+	CREATE TABLE schedules (
+		id           INTEGER PRIMARY KEY AUTOINCREMENT,
+		group_name   TEXT NOT NULL REFERENCES groups(name) ON UPDATE CASCADE ON DELETE CASCADE,
+		days         TEXT NOT NULL,
+		start_time   TEXT NOT NULL,
+		end_time     TEXT NOT NULL,
+		enabled      INTEGER NOT NULL DEFAULT 1,
+		last_applied TEXT,
+		created_at   TEXT NOT NULL
+	);
+	`,
 }
 
 // Store wraps the database handle.

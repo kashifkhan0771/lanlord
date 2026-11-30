@@ -1,5 +1,6 @@
 import { api } from "../api.js";
 import { h, toast, canUse, timeShort, timeAgo } from "../dom.js";
+import { schedulesSection } from "./schedules.js";
 
 const connLabel = { wired: "Wired", "2.4ghz": "2.4 GHz", "5ghz": "5 GHz", "6ghz": "6 GHz" };
 
@@ -48,6 +49,7 @@ export async function devicesView(status, refresh) {
   }, newGroup, h("button", { class: "btn" }, "Add group"));
 
   const online = devices.filter((d) => d.online).length;
+  const schedules = await schedulesSection(status, groups, canBlock);
   return h("div", { class: "page" },
     h("div", { class: "row between wrap" },
       h("div", {}, h("h1", {}, "Devices"), h("p", { class: "muted" }, online + " online, " + devices.length + " seen")),
@@ -66,6 +68,7 @@ export async function devicesView(status, refresh) {
     ),
     canBlock && h("p", { class: "hint" },
       "Some routers only apply a block when the device reconnects, so it may stay online for a minute."),
+    schedules,
   );
 }
 
