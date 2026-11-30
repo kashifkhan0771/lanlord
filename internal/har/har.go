@@ -43,6 +43,9 @@ type Entry struct {
 	StartedDateTime string   `json:"startedDateTime,omitempty"`
 	Request         Request  `json:"request"`
 	Response        Response `json:"response"`
+	// Comment is free text. Lanlord's recorder puts the checklist step
+	// here, for example "step: devices".
+	Comment string `json:"comment,omitempty"`
 }
 
 // Request is the request half of an Entry.
@@ -132,6 +135,7 @@ func Clean(h *HAR, host string) *HAR {
 		}
 		c := Entry{
 			StartedDateTime: e.StartedDateTime,
+			Comment:         e.Comment,
 			Request: Request{
 				Method:  e.Request.Method,
 				URL:     text(e.Request.URL),
@@ -153,6 +157,7 @@ func Clean(h *HAR, host string) *HAR {
 
 // Summary is one line of the report: what the router's page called.
 type Summary struct {
+	Step   string
 	Method string
 	Path   string
 	Status int
@@ -170,6 +175,7 @@ func Summarize(h *HAR) []Summary {
 		}
 		t, _, _ := strings.Cut(e.Response.Content.MimeType, ";")
 		out = append(out, Summary{
+			Step:   strings.TrimPrefix(e.Comment, "step: "),
 			Method: e.Request.Method,
 			Path:   p,
 			Status: e.Response.Status,

@@ -94,6 +94,7 @@ func serve(args []string) error {
 	opts := realOptions(*dataDir)
 	opts.DB = db.DB
 	opts.BackupDir = filepath.Join(*dataDir, "backups")
+	opts.CaptureDir = filepath.Join(*dataDir, "captures")
 	m := core.New(opts)
 	go func() {
 		m.Start(ctx)

@@ -16,6 +16,7 @@ import (
 	"github.com/kashifkhan0771/lanlord/internal/diagnostics"
 	"github.com/kashifkhan0771/lanlord/internal/discovery"
 	"github.com/kashifkhan0771/lanlord/internal/filter"
+	"github.com/kashifkhan0771/lanlord/internal/recorder"
 	"github.com/kashifkhan0771/lanlord/internal/secrets"
 	"github.com/kashifkhan0771/lanlord/internal/speedtest"
 	"github.com/kashifkhan0771/lanlord/internal/wifiscan"
@@ -74,6 +75,9 @@ type Options struct {
 	// WiFiScan lists nearby Wi-Fi networks from this computer. Nil means
 	// not available.
 	WiFiScan func(ctx context.Context) (wifiscan.Result, error)
+	// CaptureDir holds cleaned router recordings. Empty turns the
+	// recorder off.
+	CaptureDir string
 	// BackupDir holds router config backup files.
 	BackupDir string
 	Now       func() time.Time
@@ -98,21 +102,23 @@ type Manager struct {
 	// login at a time, so we never run two.
 	session sync.Mutex
 
-	mu         sync.Mutex // guards everything below
-	state      State
-	err        string
-	key        string // routers table key
-	gatewayIP  string
-	gatewayMAC string
-	hostMAC    string
-	certHash   string
-	fp         *driver.Fingerprint // last fingerprint, nil until one is taken
-	router     driver.Router
-	profile    *driver.Profile
-	vendor     func(mac string) string
-	live       map[string]driver.Device // last device list, by MAC
-	refreshed  time.Time
-	speed      SpeedState
+	mu          sync.Mutex // guards everything below
+	state       State
+	err         string
+	key         string // routers table key
+	gatewayIP   string
+	gatewayMAC  string
+	hostMAC     string
+	certHash    string
+	fp          *driver.Fingerprint // last fingerprint, nil until one is taken
+	rec         *recorder.Session   // the running recording, if any
+	lastCapture *Capture
+	router      driver.Router
+	profile     *driver.Profile
+	vendor      func(mac string) string
+	live        map[string]driver.Device // last device list, by MAC
+	refreshed   time.Time
+	speed       SpeedState
 }
 
 // New returns a Manager. Call Start before using it.
