@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/kashifkhan0771/lanlord/driver"
+	_ "github.com/kashifkhan0771/lanlord/drivers/all" // registers real drivers
 	"github.com/kashifkhan0771/lanlord/drivers/fake"
 	"github.com/kashifkhan0771/lanlord/internal/core"
 	"github.com/kashifkhan0771/lanlord/internal/diagnostics"
@@ -37,6 +38,7 @@ const usage = `Usage: lanlord <command> [flags]
 Commands:
   serve     Start the dashboard
   detect    Find the router and show which driver matches (no login)
+  report    Clean a browser HAR capture of the router so it is safe to share
   version   Print the version
 `
 
@@ -51,6 +53,8 @@ func main() {
 		err = serve(os.Args[2:])
 	case "detect":
 		err = runDetect(os.Args[2:])
+	case "report":
+		err = runReport(os.Args[2:])
 	case "version":
 		fmt.Println(version)
 	case "-h", "--help", "help":
