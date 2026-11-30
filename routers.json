@@ -17,7 +17,7 @@
         "dns": "supported",
         "guest_wifi": "unsupported",
         "mac_filter": "supported",
-        "reboot": "unsupported",
+        "reboot": "supported",
         "site_filter": "supported",
         "wifi": "unsupported"
       },

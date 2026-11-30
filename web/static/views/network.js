@@ -5,17 +5,82 @@ const linkLabel = { wifi: "Wi-Fi", ethernet: "Cable", unknown: "Unknown connecti
 let poller = null;
 
 export async function networkView(status, refresh) {
-  const [history, health, live] = await Promise.all([
+  const [history, health, live, tools] = await Promise.all([
     api("GET", "/speedtest/history"),
     api("GET", "/uptime"),
     api("GET", "/speedtest"),
+    api("GET", "/router").catch(() => null),
   ]);
   return h("div", { class: "page" },
     h("div", {}, h("h1", {}, "Network"),
-      h("p", { class: "muted" }, "Speed, connection checks and an outage log. None of this needs the router password.")),
+      h("p", { class: "muted" }, "Speed, connection checks and an outage log work without the router password. Router tools at the bottom need it.")),
     speedSection(history, live, refresh),
     checkSection(),
-    uptimeSection(health, refresh));
+    uptimeSection(health, refresh),
+    tools && routerSection(status, tools, refresh));
+}
+
+const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+// routerSection has reboot, the weekly reboot and the firmware version.
+function routerSection(status, tools, refresh) {
+  const admin = status.state === "ready";
+  const fw = tools.firmware.version
+    ? h("p", { class: "small" }, "Firmware ", h("strong", {}, tools.firmware.version),
+        tools.firmware.old && h("span", { class: "pill partial fw-old" }, "Outdated"))
+    : null;
+  const head = h("div", {}, h("h3", {}, "Router"),
+    h("p", { class: "small muted" }, "Restart the router now or every week."), fw);
+
+  if (!tools.can_reboot) {
+    return h("section", { class: "card" }, head,
+      h("p", { class: "muted small top" }, status.state === "generic"
+        ? "Rebooting needs a driver for this router."
+        : "This router does not let Lanlord restart it."));
+  }
+  if (!admin) {
+    return h("section", { class: "card" }, head,
+      h("p", { class: "small top" }, "Restarting needs the admin password. ", h("a", { href: "#/unlock" }, "Sign in")));
+  }
+
+  const rebootBtn = h("button", { class: "btn danger", type: "button" }, "Reboot now");
+  rebootBtn.addEventListener("click", async () => {
+    const ok = await confirmDialog("Reboot the router?",
+      "Everyone loses the internet for a minute or two while it restarts, including this computer.", "Reboot");
+    if (!ok) return;
+    rebootBtn.disabled = true;
+    try {
+      await api("POST", "/router/reboot");
+      toast("Router is restarting. It is usually back within two minutes.", "ok");
+    } catch (err) {
+      toast(err.message, "bad");
+    }
+    rebootBtn.disabled = false;
+  });
+
+  const s = tools.schedule;
+  const on = h("input", { type: "checkbox", checked: s.enabled, "aria-label": "Weekly reboot on" });
+  const day = h("select", { "aria-label": "Day" }, days.map((d, i) => h("option", { value: i, selected: i === s.day }, d)));
+  const hour = h("select", { "aria-label": "Hour" }, Array.from({ length: 24 }, (_, i) =>
+    h("option", { value: i, selected: i === s.hour }, String(i).padStart(2, "0") + ":00")));
+  const save = async () => {
+    try {
+      await api("PUT", "/router/reboot-schedule", { enabled: on.checked, day: Number(day.value), hour: Number(hour.value) });
+      toast(on.checked ? "Weekly reboot set" : "Weekly reboot off", "ok");
+    } catch (err) {
+      toast(err.message, "bad");
+      refresh();
+    }
+  };
+  [on, day, hour].forEach((el) => el.addEventListener("change", save));
+
+  return h("section", { class: "card" },
+    h("div", { class: "row between wrap" }, head, rebootBtn),
+    h("div", { class: "schedule-row" },
+      h("label", { class: "switch" }, on, h("span", {}, "Reboot every week")),
+      h("span", { class: "muted small" }, "on"), day, h("span", { class: "muted small" }, "at"), hour),
+    h("p", { class: "hint" }, "Lanlord does the weekly reboot itself, so it only happens while Lanlord is running. ",
+      tools.last_run ? "Last weekly reboot: " + tools.last_run + "." : ""));
 }
 
 function speedSection(history, live, refresh) {

@@ -49,6 +49,7 @@ type Router struct {
 	filter        driver.MACFilter
 	sites         []string
 	dns           driver.DNSConfig
+	boots         int
 }
 
 // New returns a fake router using the named preset.

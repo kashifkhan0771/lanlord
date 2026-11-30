@@ -65,8 +65,9 @@ func TestJSON(t *testing.T) {
 func TestMarkdown(t *testing.T) {
 	md := string(Markdown(Build(sampleMetas())))
 	for _, want := range []string{
-		"| Acme | B\\|200 | 1.0, 1.1 | Example ISP | ✅ Verified | 2026-11-30 | ✅ | ❌ | ❌ | ⚠️ |",
-		"| Zyx | Z-100 | 2.0 | - | 🧪 Experimental | - |",
+		"| Acme B\\|200 | 1.0, 1.1 | Example ISP | ✅ Verified | 2026-11-30 |",
+		"| Zyx Z-100 | 2.0 | - | 🧪 Experimental | - |",
+		"- ✅ Works: Device list\n- ⚠️ Partly works: Site filter\n- ❌ Not supported: Block devices,",
 		"Do not edit by hand",
 	} {
 		if !strings.Contains(md, want) {

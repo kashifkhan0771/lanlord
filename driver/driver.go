@@ -60,6 +60,9 @@ type Model struct {
 	Status    Verification
 	TestedBy  string
 	LastCheck string // YYYY-MM-DD
+	// OldFirmware lists versions known to be outdated, for example because
+	// a newer one fixes a security problem. Lanlord flags them.
+	OldFirmware []string
 }
 
 // Verification says how well a model has been tested.
