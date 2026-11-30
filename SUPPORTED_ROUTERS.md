@@ -18,5 +18,5 @@ Lanlord's built-in demo router. It is not a real router: it shows what a complet
 
 **Lanlord Fake Router FR-1**
 
-- ✅ Works: Device list, Block devices, MAC filter, Site filter, Category blocker (DNS), Config backup, Reboot
-- ❌ Not supported: Wi-Fi, Guest Wi-Fi, Bandwidth
+- ✅ Works: Device list, Block devices, MAC filter, Site filter, Category blocker (DNS), Config backup, Reboot, Wi-Fi, Guest Wi-Fi
+- ❌ Not supported: Bandwidth

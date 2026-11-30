@@ -397,7 +397,7 @@ func TestBackupsAndSnapshotsAPI(t *testing.T) {
 	}
 
 	var saved map[string]int
-	if code := c.call("POST", "/api/v1/snapshots", nil, &saved); code != 200 || saved["saved"] != 4 {
+	if code := c.call("POST", "/api/v1/snapshots", nil, &saved); code != 200 || saved["saved"] != 5 {
 		t.Errorf("save snapshot: %d %v", code, saved)
 	}
 	var list []struct{ ID int64 }

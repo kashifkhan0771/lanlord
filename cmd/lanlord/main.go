@@ -26,6 +26,7 @@ import (
 	"github.com/kashifkhan0771/lanlord/internal/server"
 	"github.com/kashifkhan0771/lanlord/internal/speedtest"
 	"github.com/kashifkhan0771/lanlord/internal/store"
+	"github.com/kashifkhan0771/lanlord/internal/wifiscan"
 	"github.com/kashifkhan0771/lanlord/web"
 )
 
@@ -156,6 +157,7 @@ func realOptions(dataDir string) core.Options {
 		DNSLookup:       filter.DNSLookup,
 		Prober:          diagnostics.NetProber{},
 		SpeedTest:       speedtest.Run,
+		WiFiScan:        wifiscan.Scan,
 		SpeedTestPublic: true,
 	}
 }
@@ -207,6 +209,7 @@ func fakeOptions(r *fake.Router) core.Options {
 		ARP:       func(context.Context) ([]discovery.ARPEntry, error) { return nil, nil },
 		Prober:    diagnostics.FakeProber{},
 		SpeedTest: speedtest.Fake,
+		WiFiScan:  wifiscan.Fake,
 	}
 }
 

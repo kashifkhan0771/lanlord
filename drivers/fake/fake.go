@@ -50,6 +50,7 @@ type Router struct {
 	sites         []string
 	dns           driver.DNSConfig
 	boots         int
+	wifi          []driver.WiFiNetwork
 }
 
 // New returns a fake router using the named preset.
@@ -69,6 +70,7 @@ func NewCustom(p Preset) *Router {
 		devices: slices.Clone(seedDevices),
 		filter:  driver.MACFilter{Mode: driver.MACFilterOff},
 		dns:     ispDNS(),
+		wifi:    seedWiFi(),
 	}
 }
 

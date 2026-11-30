@@ -102,7 +102,7 @@ func FromDrivers(rs []driver.Router) List {
 var built = []driver.CapID{
 	driver.CapDevices, driver.CapBlockDevice, driver.CapMACFilter,
 	driver.CapSiteFilter, driver.CapDNS, driver.CapConfigBackup,
-	driver.CapReboot,
+	driver.CapReboot, driver.CapWiFi, driver.CapGuestWiFi,
 }
 
 // demoMeta describes the demo router as Demo mode's "Everything works"

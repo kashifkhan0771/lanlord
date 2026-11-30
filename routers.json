@@ -15,11 +15,11 @@
         "config_backup": "supported",
         "devices": "supported",
         "dns": "supported",
-        "guest_wifi": "unsupported",
+        "guest_wifi": "supported",
         "mac_filter": "supported",
         "reboot": "supported",
         "site_filter": "supported",
-        "wifi": "unsupported"
+        "wifi": "supported"
       },
       "example": true
     }

@@ -10,6 +10,7 @@ import { siteFilterView } from "./views/sitefilter.js";
 import { dnsBlockerView } from "./views/dnsblocker.js";
 import { networkView } from "./views/network.js";
 import { backupsView } from "./views/backups.js";
+import { wifiView } from "./views/wifi.js";
 import { icon } from "./icons.js";
 import { mark } from "./art.js";
 
@@ -28,6 +29,7 @@ const routes = {
   "#/mac-filter": ["mac-filter", macFilterView],
   "#/site-filter": ["site-filter", siteFilterView],
   "#/category-blocker": ["category-blocker", dnsBlockerView],
+  "#/wifi": ["wifi", wifiView],
   "#/network": ["network", networkView],
   "#/backups": ["backups", backupsView],
 };

@@ -50,7 +50,7 @@ func (m *Manager) DiffSnapshot(ctx context.Context, id int64) (SnapshotDiff, err
 // SaveSnapshot snapshots every setting Lanlord can read, for a manual
 // "save before I try something". It returns how many were saved.
 func (m *Manager) SaveSnapshot(ctx context.Context) (int, error) {
-	caps := []driver.CapID{driver.CapMACFilter, driver.CapSiteFilter, driver.CapDNS, driver.CapBlockDevice}
+	caps := []driver.CapID{driver.CapMACFilter, driver.CapSiteFilter, driver.CapDNS, driver.CapBlockDevice, driver.CapWiFi}
 	n := 0
 	err := m.withRouter(ctx, func(r driver.Router) error {
 		for _, c := range caps {
@@ -139,6 +139,13 @@ func (m *Manager) Rollback(ctx context.Context, id int64) error {
 
 		case driver.CapBlockDevice:
 			return m.restoreBlocks(ctx, r, s.Data)
+
+		case driver.CapWiFi:
+			var nets []driver.WiFiNetwork
+			if err := json.Unmarshal(s.Data, &nets); err != nil {
+				return err
+			}
+			return m.restoreWiFi(ctx, r, nets)
 		}
 		return fmt.Errorf("%w: cannot roll back %s", ErrUnsupported, s.Cap)
 	})
@@ -251,6 +258,11 @@ func (m *Manager) currentState(ctx context.Context, r driver.Router, c driver.Ca
 		rows, err := m.blockRows(ctx)
 		st.Blocks = rows
 		return st, err
+	case driver.CapWiFi:
+		if wc, ok := r.(driver.WiFiConfigurer); ok {
+			nets, err := wc.GetWiFi(ctx)
+			return withoutPasswords(nets), err
+		}
 	}
 	return nil, ErrUnsupported
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/kashifkhan0771/lanlord/internal/filter"
 	"github.com/kashifkhan0771/lanlord/internal/secrets"
 	"github.com/kashifkhan0771/lanlord/internal/speedtest"
+	"github.com/kashifkhan0771/lanlord/internal/wifiscan"
 )
 
 // State is where the Manager is in connecting to the router.
@@ -70,6 +71,9 @@ type Options struct {
 	// SpeedTestPublic is true when results are published (M-Lab), so the
 	// user must agree once before the first test.
 	SpeedTestPublic bool
+	// WiFiScan lists nearby Wi-Fi networks from this computer. Nil means
+	// not available.
+	WiFiScan func(ctx context.Context) (wifiscan.Result, error)
 	// BackupDir holds router config backup files.
 	BackupDir string
 	Now       func() time.Time
