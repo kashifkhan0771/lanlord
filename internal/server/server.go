@@ -6,8 +6,6 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
-
-	"github.com/kashifkhan0771/lanlord/internal/core"
 )
 
 // Config holds what the handler needs to serve requests.
@@ -17,13 +15,13 @@ type Config struct {
 	Version string
 	// Static holds the web UI files, served at "/".
 	Static fs.FS
-	Core   *core.Manager
+	Modes  *Modes
 }
 
 // Handler returns the HTTP handler for the whole app.
 func Handler(cfg Config) http.Handler {
 	token := newToken()
-	a := &api{m: cfg.Core, csrf: token}
+	a := &api{modes: cfg.Modes, csrf: token}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, _ *http.Request) {
@@ -33,6 +31,8 @@ func Handler(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/v1/status", a.status)
 	mux.HandleFunc("POST /api/v1/setup", a.setup)
 	mux.HandleFunc("POST /api/v1/guest", a.guest)
+	mux.HandleFunc("POST /api/v1/forget", a.forget)
+	mux.HandleFunc("POST /api/v1/mode", a.mode)
 	mux.HandleFunc("POST /api/v1/detect", a.detect)
 	mux.HandleFunc("GET /api/v1/devices", a.devices)
 	mux.HandleFunc("PATCH /api/v1/devices/{mac}", a.updateDevice)
@@ -49,6 +49,21 @@ func Handler(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/v1/dns", a.categoryBlocker)
 	mux.HandleFunc("PUT /api/v1/dns", a.setPreset)
 	mux.HandleFunc("POST /api/v1/dns/verify", a.verifyDNS)
+	mux.HandleFunc("POST /api/v1/speedtest", a.startSpeedTest)
+	mux.HandleFunc("GET /api/v1/speedtest", a.speedTestState)
+	mux.HandleFunc("GET /api/v1/speedtest/history", a.speedHistory)
+	mux.HandleFunc("POST /api/v1/diagnostics", a.diagnose)
+	mux.HandleFunc("GET /api/v1/uptime", a.uptime)
+	mux.HandleFunc("GET /api/v1/outages.csv", a.outagesCSV)
+	mux.HandleFunc("PUT /api/v1/settings/pinger", a.setPinger)
+	mux.HandleFunc("GET /api/v1/snapshots", a.snapshots)
+	mux.HandleFunc("POST /api/v1/snapshots", a.saveSnapshot)
+	mux.HandleFunc("GET /api/v1/snapshots/{id}/diff", a.snapshotDiff)
+	mux.HandleFunc("POST /api/v1/snapshots/{id}/rollback", a.rollback)
+	mux.HandleFunc("GET /api/v1/backups", a.backups)
+	mux.HandleFunc("POST /api/v1/backups", a.backupNow)
+	mux.HandleFunc("POST /api/v1/backups/{id}/restore", a.restore)
+	mux.HandleFunc("GET /api/v1/backups/{id}/download", a.downloadBackup)
 	mux.HandleFunc("GET /api/v1/alerts", a.alerts)
 	mux.HandleFunc("POST /api/v1/alerts/read", a.readAlerts)
 	mux.Handle("GET /", http.FileServerFS(cfg.Static))

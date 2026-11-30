@@ -5,6 +5,7 @@ package secrets
 
 import (
 	"errors"
+	"sync"
 
 	"github.com/zalando/go-keyring"
 )
@@ -36,4 +37,60 @@ func Delete(account string) error {
 		return nil
 	}
 	return err
+}
+
+// Store is where the core keeps credentials. Keychain is the real one,
+// Memory keeps demo mode away from the user's real keychain.
+type Store interface {
+	Get(account string) (string, error)
+	Set(account, secret string) error
+	Delete(account string) error
+}
+
+// Keychain is the OS keychain as a Store.
+type Keychain struct{}
+
+// Get implements Store.
+func (Keychain) Get(account string) (string, error) { return Get(account) }
+
+// Set implements Store.
+func (Keychain) Set(account, secret string) error { return Set(account, secret) }
+
+// Delete implements Store.
+func (Keychain) Delete(account string) error { return Delete(account) }
+
+// Memory is an in-memory Store, forgotten when the process ends.
+type Memory struct {
+	mu sync.Mutex
+	m  map[string]string
+}
+
+// NewMemory returns an empty Memory store.
+func NewMemory() *Memory { return &Memory{m: map[string]string{}} }
+
+// Get implements Store.
+func (s *Memory) Get(account string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.m[account]
+	if !ok {
+		return "", ErrNotFound
+	}
+	return v, nil
+}
+
+// Set implements Store.
+func (s *Memory) Set(account, secret string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.m[account] = secret
+	return nil
+}
+
+// Delete implements Store.
+func (s *Memory) Delete(account string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.m, account)
+	return nil
 }

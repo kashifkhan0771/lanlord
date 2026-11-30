@@ -53,3 +53,25 @@ func TestDNS(t *testing.T) {
 		t.Errorf("limited DNS: err = %v, want ErrUnsupported", err)
 	}
 }
+
+var _ driver.ConfigBackuper = (*Router)(nil)
+
+func TestConfigRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	r := loggedIn(t, "full")
+	_ = r.SetSiteFilter(ctx, []string{"a.com"})
+	data, err := r.ExportConfig(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = r.SetSiteFilter(ctx, nil)
+	if err := r.ImportConfig(ctx, data); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := r.GetSiteFilter(ctx); len(s) != 1 {
+		t.Errorf("sites after import = %v", s)
+	}
+	if err := r.ImportConfig(ctx, []byte("junk")); err == nil {
+		t.Error("junk config accepted")
+	}
+}

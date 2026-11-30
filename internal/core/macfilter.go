@@ -14,7 +14,7 @@ import (
 // Lockout protection errors.
 var (
 	ErrLockout = errors.New("the allowlist must include this computer, or it will lose access to the router")
-	ErrConfirm = errors.New("turning on the allowlist blocks every device not on it, confirm to continue")
+	ErrConfirm = errors.New("this change needs your confirmation")
 	ErrNoHost  = errors.New("cannot find this computer's MAC address, so the allowlist is disabled to avoid locking you out")
 )
 

@@ -16,14 +16,15 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/zalando/go-keyring"
-
 	"github.com/kashifkhan0771/lanlord/driver"
 	"github.com/kashifkhan0771/lanlord/drivers/fake"
 	"github.com/kashifkhan0771/lanlord/internal/core"
+	"github.com/kashifkhan0771/lanlord/internal/diagnostics"
 	"github.com/kashifkhan0771/lanlord/internal/discovery"
 	"github.com/kashifkhan0771/lanlord/internal/filter"
+	"github.com/kashifkhan0771/lanlord/internal/secrets"
 	"github.com/kashifkhan0771/lanlord/internal/server"
+	"github.com/kashifkhan0771/lanlord/internal/speedtest"
 	"github.com/kashifkhan0771/lanlord/internal/store"
 	"github.com/kashifkhan0771/lanlord/web"
 )
@@ -68,7 +69,7 @@ func serve(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	addr := fs.String("addr", "127.0.0.1:7171", "address to listen on (loopback only)")
 	dataDir := fs.String("data-dir", defaultDataDir(), "where Lanlord keeps its database")
-	fakePreset := fs.String("fake", "", "use a fake router instead of the real one ("+strings.Join(fake.PresetNames(), ", ")+")")
+	fakePreset := fs.String("fake", "", "start in demo mode with a fake router ("+strings.Join(fake.PresetNames(), ", ")+")")
 	_ = fs.Parse(args)
 
 	if err := requireLoopback(*addr); err != nil {
@@ -81,45 +82,34 @@ func serve(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	var opts core.Options
-	dbFile := "lanlord.db"
-	if *fakePreset != "" {
-		r, err := fake.New(*fakePreset)
-		if err != nil {
-			return err
-		}
-		// Keep fake runs away from real data: their own database, started
-		// fresh each time, and an in-memory keychain.
-		dbFile = "lanlord-fake.db"
-		for _, suffix := range []string{"", "-wal", "-shm"} {
-			_ = os.Remove(filepath.Join(*dataDir, dbFile+suffix))
-		}
-		keyring.MockInit()
-		opts = fakeOptions(r)
-		fmt.Printf("Fake router %q, log in with %s / %s\n", *fakePreset, fake.Username, fake.Password)
-	} else {
-		opts = realOptions(*dataDir)
-	}
-
-	db, err := store.Open(filepath.Join(*dataDir, dbFile))
+	db, err := store.Open(filepath.Join(*dataDir, "lanlord.db"))
 	if err != nil {
 		return err
 	}
 	defer func() { _ = db.Close() }()
-	opts.DB = db.DB
 
+	opts := realOptions(*dataDir)
+	opts.DB = db.DB
+	opts.BackupDir = filepath.Join(*dataDir, "backups")
 	m := core.New(opts)
 	go func() {
 		m.Start(ctx)
 		m.Run(ctx)
 	}()
-	if *fakePreset == "" {
-		go loadVendors(ctx, m, *dataDir)
+	go loadVendors(ctx, m, *dataDir)
+
+	modes := server.NewModes(m, demoFactory(ctx, *dataDir))
+	defer modes.StopDemo()
+	if *fakePreset != "" {
+		if err := modes.StartDemo(*fakePreset); err != nil {
+			return err
+		}
+		fmt.Printf("Demo with fake router %q, log in with %s / %s\n", *fakePreset, fake.Username, fake.Password)
 	}
 
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           server.Handler(server.Config{Addr: *addr, Version: version, Static: web.Static, Core: m}),
+		Handler:           server.Handler(server.Config{Addr: *addr, Version: version, Static: web.Static, Modes: modes}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -165,9 +155,45 @@ func realOptions(dataDir string) core.Options {
 		Fingerprint: func(ctx context.Context) (driver.Fingerprint, error) {
 			return discovery.Collect(ctx, discovery.Options{DataDir: dataDir, SSDPWait: 2 * time.Second})
 		},
-		HostMAC:   discovery.HostMAC,
-		ARP:       discovery.ARPTable,
-		DNSLookup: filter.DNSLookup,
+		HostMAC:         discovery.HostMAC,
+		ARP:             discovery.ARPTable,
+		DNSLookup:       filter.DNSLookup,
+		Prober:          diagnostics.NetProber{},
+		SpeedTest:       speedtest.Run,
+		SpeedTestPublic: true,
+	}
+}
+
+// demoFactory starts demo Managers on a fake router. Each demo gets its own
+// database, wiped first, and an in-memory password store, so a demo never
+// touches the user's real data or keychain.
+func demoFactory(ctx context.Context, dataDir string) server.DemoFactory {
+	return func(preset string) (*core.Manager, func(), error) {
+		r, err := fake.New(preset)
+		if err != nil {
+			return nil, nil, err
+		}
+		path := filepath.Join(dataDir, "lanlord-fake.db")
+		for _, suffix := range []string{"", "-wal", "-shm"} {
+			_ = os.Remove(path + suffix)
+		}
+		db, err := store.Open(path)
+		if err != nil {
+			return nil, nil, err
+		}
+		backups := filepath.Join(dataDir, "demo-backups")
+		_ = os.RemoveAll(backups)
+
+		opts := fakeOptions(r)
+		opts.DB = db.DB
+		opts.Secrets = secrets.NewMemory()
+		opts.BackupDir = backups
+		m := core.New(opts)
+		m.Start(ctx) // instant for a fake router
+
+		demoCtx, cancel := context.WithCancel(ctx)
+		go m.Run(demoCtx)
+		return m, func() { cancel(); _ = db.Close() }, nil
 	}
 }
 
@@ -181,8 +207,10 @@ func fakeOptions(r *fake.Router) core.Options {
 		Fingerprint: func(context.Context) (driver.Fingerprint, error) {
 			return driver.Fingerprint{GatewayIP: "192.168.1.1", Web: driver.WebInfo{Title: fake.PageTitle}}, nil
 		},
-		HostMAC: func(string) (string, error) { return fake.HostMAC, nil },
-		ARP:     func(context.Context) ([]discovery.ARPEntry, error) { return nil, nil },
+		HostMAC:   func(string) (string, error) { return fake.HostMAC, nil },
+		ARP:       func(context.Context) ([]discovery.ARPEntry, error) { return nil, nil },
+		Prober:    diagnostics.FakeProber{},
+		SpeedTest: speedtest.Fake,
 	}
 }
 

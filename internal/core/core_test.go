@@ -37,11 +37,16 @@ type env struct {
 
 func newEnv(t *testing.T, preset string) *env {
 	t.Helper()
-	keyring.MockInit()
 	r, err := fake.New(preset)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return newEnvWith(t, r)
+}
+
+func newEnvWith(t *testing.T, r *fake.Router) *env {
+	t.Helper()
+	keyring.MockInit()
 	db, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -464,5 +469,21 @@ func TestGuestMode(t *testing.T) {
 	}
 	if m2.Status().State != StateReady {
 		t.Errorf("after unlock state = %s", m2.Status().State)
+	}
+}
+
+func TestForgetDropsToGuest(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, "full")
+	m := e.ready()
+	if err := m.Forget(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if m.Status().State != StateGuest {
+		t.Fatalf("state = %s", m.Status().State)
+	}
+	logins := e.router.LoginAttempts()
+	if m2 := e.manager(); m2.Status().State != StateGuest || e.router.LoginAttempts() != logins {
+		t.Errorf("restart after forget: %s, logins +%d", m2.Status().State, e.router.LoginAttempts()-logins)
 	}
 }

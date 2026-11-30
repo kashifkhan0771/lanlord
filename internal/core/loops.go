@@ -13,9 +13,12 @@ const (
 	deviceRefreshEvery = 5 * time.Minute
 )
 
-// Run ends timed blocks and refreshes devices (for new device alerts) until
-// ctx is done. Errors are logged, never retried in a tight loop.
+// Run ends timed blocks, refreshes devices (for new device alerts) and runs
+// the background connection check until ctx is done. Errors are logged,
+// never retried in a tight loop.
 func (m *Manager) Run(ctx context.Context) {
+	go m.runPinger(ctx)
+
 	blocks := time.NewTicker(blockCheckEvery)
 	devices := time.NewTicker(deviceRefreshEvery)
 	defer blocks.Stop()

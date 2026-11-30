@@ -5,7 +5,7 @@ import (
 )
 
 func (a *api) siteFilter(w http.ResponseWriter, r *http.Request) {
-	v, err := a.m.SiteFilter(r.Context())
+	v, err := a.mgr().SiteFilter(r.Context())
 	if err != nil {
 		fail(w, err)
 		return
@@ -20,7 +20,7 @@ func (a *api) addSite(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	v, err := a.m.AddSite(r.Context(), body.Domain)
+	v, err := a.mgr().AddSite(r.Context(), body.Domain)
 	if err != nil {
 		fail(w, err)
 		return
@@ -29,7 +29,7 @@ func (a *api) addSite(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) removeSite(w http.ResponseWriter, r *http.Request) {
-	v, err := a.m.RemoveSite(r.Context(), r.PathValue("domain"))
+	v, err := a.mgr().RemoveSite(r.Context(), r.PathValue("domain"))
 	if err != nil {
 		fail(w, err)
 		return
@@ -38,7 +38,7 @@ func (a *api) removeSite(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) categoryBlocker(w http.ResponseWriter, r *http.Request) {
-	st, err := a.m.CategoryBlocker(r.Context())
+	st, err := a.mgr().CategoryBlocker(r.Context())
 	if err != nil {
 		fail(w, err)
 		return
@@ -53,7 +53,7 @@ func (a *api) setPreset(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	st, err := a.m.SetPreset(r.Context(), body.Preset)
+	st, err := a.mgr().SetPreset(r.Context(), body.Preset)
 	if err != nil {
 		fail(w, err)
 		return
@@ -62,7 +62,7 @@ func (a *api) setPreset(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) verifyDNS(w http.ResponseWriter, r *http.Request) {
-	v, err := a.m.VerifyDNS(r.Context())
+	v, err := a.mgr().VerifyDNS(r.Context())
 	if err != nil {
 		fail(w, err)
 		return

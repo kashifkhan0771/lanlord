@@ -75,3 +75,62 @@ export function timeAgo(iso) {
   if (s < 86400) return Math.floor(s / 3600) + " h ago";
   return Math.floor(s / 86400) + " d ago";
 }
+
+const SVG = "http://www.w3.org/2000/svg";
+
+function svgEl(tag, attrs) {
+  const el = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+}
+
+// healthBars draws one bar per hour: full and green when every check
+// passed, shorter and orange or red when some failed, a stub when none ran.
+export function healthBars(hours, height = 36) {
+  const w = 8, gap = 3;
+  const svg = svgEl("svg", { viewBox: `0 0 ${hours.length * (w + gap)} ${height}`, class: "bars", role: "img",
+    "aria-label": "Connection health for the last 24 hours" });
+  hours.forEach((hr, i) => {
+    const ok = hr.ok;
+    const hgt = ok === null ? 3 : Math.max(4, (ok / 100) * height);
+    const cls = ok === null ? "none" : ok >= 99 ? "good" : ok >= 90 ? "meh" : "bad";
+    const r = svgEl("rect", { x: i * (w + gap), y: height - hgt, width: w, height: hgt, rx: 2, class: "bar " + cls });
+    const t = svgEl("title", {});
+    t.textContent = new Date(hr.hour).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) +
+      (ok === null ? ", no checks" : ", " + ok.toFixed(0) + "% good");
+    r.append(t);
+    svg.append(r);
+  });
+  return svg;
+}
+
+// lineChart draws download and upload speed over the saved tests, oldest
+// on the left.
+export function lineChart(tests) {
+  const W = 600, H = 140, pad = 24;
+  const data = [...tests].reverse();
+  const max = Math.max(1, ...data.flatMap((t) => [t.download_mbps, t.upload_mbps]));
+  const x = (i) => pad + (data.length === 1 ? (W - 2 * pad) / 2 : (i * (W - 2 * pad)) / (data.length - 1));
+  const y = (v) => H - pad - (v / max) * (H - 2 * pad);
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img", "aria-label": "Speed test history" });
+  svg.append(svgEl("line", { x1: pad, x2: W - pad, y1: H - pad, y2: H - pad, class: "axis" }));
+  const top = svgEl("text", { x: pad, y: 12, class: "axis-label" });
+  top.textContent = Math.round(max) + " Mbps";
+  svg.append(top);
+  for (const [key, cls] of [["download_mbps", "down"], ["upload_mbps", "up"]]) {
+    const pts = data.map((t, i) => `${x(i)},${y(t[key])}`).join(" ");
+    svg.append(svgEl("polyline", { points: pts, class: "series " + cls }));
+    data.forEach((t, i) => svg.append(svgEl("circle", { cx: x(i), cy: y(t[key]), r: 3, class: "dot " + cls })));
+  }
+  return svg;
+}
+
+export function dateTime(iso) {
+  return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+export function duration(fromIso, toIso) {
+  const mins = Math.round((new Date(toIso) - new Date(fromIso)) / 60000);
+  if (mins < 60) return mins + " min";
+  return Math.floor(mins / 60) + " h " + (mins % 60) + " min";
+}

@@ -27,3 +27,50 @@ func Save(ctx context.Context, db *sql.DB, now time.Time, c driver.CapID, reason
 	}
 	return nil
 }
+
+// Snapshot is one saved state.
+type Snapshot struct {
+	ID        int64           `json:"id"`
+	CreatedAt time.Time       `json:"created_at"`
+	Reason    string          `json:"reason"`
+	Cap       driver.CapID    `json:"cap"`
+	Data      json.RawMessage `json:"data"`
+}
+
+// List returns the newest snapshots first.
+func List(ctx context.Context, db *sql.DB, limit int) ([]Snapshot, error) {
+	rows, err := db.QueryContext(ctx,
+		`SELECT id, created_at, reason, cap, data FROM snapshots ORDER BY id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []Snapshot{}
+	for rows.Next() {
+		s, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// Get returns one snapshot, or sql.ErrNoRows.
+func Get(ctx context.Context, db *sql.DB, id int64) (Snapshot, error) {
+	return scan(db.QueryRowContext(ctx, `SELECT id, created_at, reason, cap, data FROM snapshots WHERE id = ?`, id))
+}
+
+type scanner interface{ Scan(dest ...any) error }
+
+func scan(r scanner) (Snapshot, error) {
+	var s Snapshot
+	var created, c, data string
+	if err := r.Scan(&s.ID, &created, &s.Reason, &c, &data); err != nil {
+		return s, err
+	}
+	s.CreatedAt, _ = time.Parse(time.RFC3339, created)
+	s.Cap = driver.CapID(c)
+	s.Data = json.RawMessage(data)
+	return s, nil
+}

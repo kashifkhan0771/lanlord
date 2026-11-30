@@ -57,12 +57,18 @@ func New(preset string) (*Router, error) {
 	if !ok {
 		return nil, fmt.Errorf("unknown fake preset %q, choose one of %v", preset, PresetNames())
 	}
+	return NewCustom(p), nil
+}
+
+// NewCustom returns a fake router with a preset built by the caller, for
+// tests that need a combination the named presets do not have.
+func NewCustom(p Preset) *Router {
 	return &Router{
 		preset:  p,
 		devices: slices.Clone(seedDevices),
 		filter:  driver.MACFilter{Mode: driver.MACFilterOff},
 		dns:     ispDNS(),
-	}, nil
+	}
 }
 
 // PresetNames lists the available presets, sorted.

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -10,12 +11,13 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/zalando/go-keyring"
-
 	"github.com/kashifkhan0771/lanlord/driver"
 	"github.com/kashifkhan0771/lanlord/drivers/fake"
 	"github.com/kashifkhan0771/lanlord/internal/core"
+	"github.com/kashifkhan0771/lanlord/internal/diagnostics"
 	"github.com/kashifkhan0771/lanlord/internal/discovery"
+	"github.com/kashifkhan0771/lanlord/internal/secrets"
+	"github.com/kashifkhan0771/lanlord/internal/speedtest"
 	"github.com/kashifkhan0771/lanlord/internal/store"
 )
 
@@ -24,21 +26,24 @@ type client struct {
 	t    *testing.T
 	h    http.Handler
 	csrf string
+	// The real Manager's database and password store, to check that the
+	// demo never writes to them.
+	db      *store.Store
+	secrets *secrets.Memory
 }
 
-func newClient(t *testing.T, preset string) *client {
+// testManager builds a Manager on a fake router with its own database.
+func testManager(t *testing.T, preset string, sec secrets.Store) (*core.Manager, *store.Store, error) {
 	t.Helper()
-	keyring.MockInit()
 	r, err := fake.New(preset)
 	if err != nil {
-		t.Fatal(err)
+		return nil, nil, err
 	}
 	db, err := store.Open(filepath.Join(t.TempDir(), "api.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-
 	m := core.New(core.Options{
 		DB:      db.DB,
 		Drivers: []driver.Router{r},
@@ -46,12 +51,30 @@ func newClient(t *testing.T, preset string) *client {
 		Fingerprint: func(context.Context) (driver.Fingerprint, error) {
 			return driver.Fingerprint{Web: driver.WebInfo{Title: fake.PageTitle}}, nil
 		},
-		HostMAC: func(string) (string, error) { return fake.HostMAC, nil },
-		ARP:     func(context.Context) ([]discovery.ARPEntry, error) { return nil, nil },
+		HostMAC:   func(string) (string, error) { return fake.HostMAC, nil },
+		ARP:       func(context.Context) ([]discovery.ARPEntry, error) { return nil, nil },
+		Secrets:   sec,
+		Prober:    diagnostics.FakeProber{},
+		SpeedTest: speedtest.Fake,
+		BackupDir: t.TempDir(),
 	})
 	m.Start(context.Background())
+	return m, db, nil
+}
 
-	c := &client{t: t, h: Handler(Config{Addr: "127.0.0.1:7171", Static: fstest.MapFS{}, Core: m})}
+func newClient(t *testing.T, preset string) *client {
+	t.Helper()
+	sec := secrets.NewMemory()
+	m, db, err := testManager(t, preset, sec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	demo := func(p string) (*core.Manager, func(), error) {
+		dm, _, err := testManager(t, p, secrets.NewMemory())
+		return dm, func() {}, err
+	}
+	c := &client{t: t, db: db, secrets: sec,
+		h: Handler(Config{Addr: "127.0.0.1:7171", Static: fstest.MapFS{}, Modes: NewModes(m, demo)})}
 	var s struct{ CSRF string }
 	c.call("GET", "/api/v1/session", nil, &s)
 	c.csrf = s.CSRF
@@ -259,5 +282,136 @@ func TestDNSAPI(t *testing.T) {
 	var e apiError
 	if code := locked.call("GET", "/api/v1/dns", nil, &e); code != 409 || e.Code != "not_supported" {
 		t.Errorf("locked DNS: %d %+v", code, e)
+	}
+}
+
+type statusBody struct {
+	core.Status
+	Demo string `json:"demo"`
+}
+
+func TestDemoModeIsIsolated(t *testing.T) {
+	c := newClient(t, "full")
+	var s statusBody
+	if code := c.call("POST", "/api/v1/mode", map[string]string{"mode": "demo", "preset": "limited"}, &s); code != 200 || s.Demo != "limited" {
+		t.Fatalf("start demo: %d %+v", code, s)
+	}
+	c.setup() // logs in to the demo router
+	c.call("GET", "/api/v1/status", nil, &s)
+	if s.State != core.StateReady || s.Demo != "limited" {
+		t.Fatalf("demo status = %+v", s)
+	}
+	if _, err := c.secrets.Get("router:02:fa:ce:00:00:01"); err == nil {
+		t.Error("demo password was saved in the real password store")
+	}
+	var n int
+	_ = c.db.DB.QueryRow(`SELECT COUNT(*) FROM routers`).Scan(&n)
+	if n != 0 {
+		t.Error("demo router was saved in the real database")
+	}
+
+	var back statusBody
+	if code := c.call("POST", "/api/v1/mode", map[string]string{"mode": "real"}, &back); code != 200 || back.Demo != "" || back.State != core.StateSetup {
+		t.Errorf("back to real: %d %+v", code, back)
+	}
+
+	var e apiError
+	if code := c.call("POST", "/api/v1/mode", map[string]string{"mode": "demo", "preset": "nope"}, &e); code != 400 {
+		t.Errorf("unknown preset: %d %+v", code, e)
+	}
+	if code := c.call("POST", "/api/v1/mode", map[string]string{"mode": "party"}, &e); code != 400 {
+		t.Errorf("unknown mode: %d", code)
+	}
+}
+
+func TestDemoNotAvailable(t *testing.T) {
+	m, _, _ := testManager(t, "full", secrets.NewMemory())
+	c := &client{t: t, h: Handler(Config{Addr: "127.0.0.1:7171", Static: fstest.MapFS{}, Modes: NewModes(m, nil)})}
+	var s struct{ CSRF string }
+	c.call("GET", "/api/v1/session", nil, &s)
+	c.csrf = s.CSRF
+	if code := c.call("POST", "/api/v1/mode", map[string]string{"mode": "demo", "preset": "full"}, nil); code != 409 {
+		t.Errorf("no factory: %d", code)
+	}
+}
+
+func TestForgetAPI(t *testing.T) {
+	c := newClient(t, "full")
+	c.setup()
+	var s statusBody
+	if code := c.call("POST", "/api/v1/forget", nil, &s); code != 200 || s.State != core.StateGuest {
+		t.Errorf("forget: %d %+v", code, s)
+	}
+	if _, err := c.secrets.Get("router:02:fa:ce:00:00:01"); err == nil {
+		t.Error("password still saved after forget")
+	}
+}
+
+func TestNetworkAPI(t *testing.T) {
+	c := newClient(t, "full")
+	var rep struct {
+		Healthy bool
+		Steps   []struct{ ID string }
+	}
+	if code := c.call("POST", "/api/v1/diagnostics", nil, &rep); code != 200 || !rep.Healthy || len(rep.Steps) != 5 {
+		t.Errorf("diagnostics: %d %+v", code, rep)
+	}
+	var st core.SpeedState
+	if code := c.call("POST", "/api/v1/speedtest", map[string]bool{"accept": true}, &st); code != 202 || !st.Running {
+		t.Errorf("start speed test: %d %+v", code, st)
+	}
+	var e apiError
+	if code := c.call("POST", "/api/v1/speedtest", map[string]bool{}, &e); code != 409 || e.Code != "busy" {
+		t.Errorf("second start: %d %+v", code, e)
+	}
+	if code := c.call("PUT", "/api/v1/settings/pinger", map[string]int{"seconds": 45}, &e); code != 400 {
+		t.Errorf("bad interval: %d", code)
+	}
+	var h core.Health
+	if code := c.call("GET", "/api/v1/uptime", nil, &h); code != 200 || len(h.Hours) != 24 {
+		t.Errorf("uptime: %d %+v", code, h)
+	}
+}
+
+func TestBackupsAndSnapshotsAPI(t *testing.T) {
+	c := newClient(t, "full")
+	c.setup()
+	var b core.Backup
+	if code := c.call("POST", "/api/v1/backups", map[string]string{"note": "first"}, &b); code != 200 || b.ID == 0 {
+		t.Fatalf("backup: %d %+v", code, b)
+	}
+	var e apiError
+	if code := c.call("POST", fmt.Sprintf("/api/v1/backups/%d/restore", b.ID), map[string]bool{}, &e); code != 409 || e.Code != "confirm_required" {
+		t.Errorf("restore without confirm: %d %+v", code, e)
+	}
+	if code := c.call("POST", fmt.Sprintf("/api/v1/backups/%d/restore", b.ID), map[string]bool{"confirm": true}, nil); code != 204 {
+		t.Errorf("restore: %d", code)
+	}
+
+	req := httptest.NewRequest("GET", fmt.Sprintf("/api/v1/backups/%d/download", b.ID), nil)
+	req.Host = "127.0.0.1:7171"
+	rec := httptest.NewRecorder()
+	c.h.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.HasPrefix(rec.Body.String(), "FAKECFG1") || !strings.Contains(rec.Header().Get("Content-Disposition"), b.File) {
+		t.Errorf("download: %d %q", rec.Code, rec.Header().Get("Content-Disposition"))
+	}
+
+	var saved map[string]int
+	if code := c.call("POST", "/api/v1/snapshots", nil, &saved); code != 200 || saved["saved"] != 4 {
+		t.Errorf("save snapshot: %d %v", code, saved)
+	}
+	var list []struct{ ID int64 }
+	c.call("GET", "/api/v1/snapshots", nil, &list)
+	if len(list) == 0 {
+		t.Fatal("no snapshots listed")
+	}
+	if code := c.call("GET", fmt.Sprintf("/api/v1/snapshots/%d/diff", list[0].ID), nil, nil); code != 200 {
+		t.Errorf("diff: %d", code)
+	}
+	if code := c.call("POST", fmt.Sprintf("/api/v1/snapshots/%d/rollback", list[0].ID), nil, nil); code != 204 {
+		t.Errorf("rollback: %d", code)
+	}
+	if code := c.call("GET", "/api/v1/snapshots/abc/diff", nil, &e); code != 400 {
+		t.Errorf("bad id: %d", code)
 	}
 }

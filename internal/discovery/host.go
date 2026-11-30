@@ -29,16 +29,29 @@ func Locate(ctx context.Context) (ip, mac string, err error) {
 // HostMAC returns the MAC of this computer's network interface on the same
 // subnet as gatewayIP.
 func HostMAC(gatewayIP string) (string, error) {
-	gw := net.ParseIP(gatewayIP)
-	if gw == nil {
-		return "", errors.New("bad gateway IP")
-	}
-	ifaces, err := net.Interfaces()
+	iface, err := InterfaceFor(gatewayIP)
 	if err != nil {
 		return "", err
 	}
+	if mac := NormalizeMAC(iface.HardwareAddr.String()); mac != "" {
+		return mac, nil
+	}
+	return "", errors.New("the interface to the gateway has no MAC address")
+}
+
+// InterfaceFor returns this computer's network interface that is up and on
+// the same subnet as gatewayIP.
+func InterfaceFor(gatewayIP string) (net.Interface, error) {
+	gw := net.ParseIP(gatewayIP)
+	if gw == nil {
+		return net.Interface{}, errors.New("bad gateway IP")
+	}
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return net.Interface{}, err
+	}
 	for _, iface := range ifaces {
-		if iface.Flags&net.FlagUp == 0 || len(iface.HardwareAddr) == 0 {
+		if iface.Flags&net.FlagUp == 0 {
 			continue
 		}
 		addrs, err := iface.Addrs()
@@ -47,11 +60,9 @@ func HostMAC(gatewayIP string) (string, error) {
 		}
 		for _, a := range addrs {
 			if n, ok := a.(*net.IPNet); ok && n.Contains(gw) {
-				if mac := NormalizeMAC(iface.HardwareAddr.String()); mac != "" {
-					return mac, nil
-				}
+				return iface, nil
 			}
 		}
 	}
-	return "", errors.New("no network interface on the gateway's subnet")
+	return net.Interface{}, errors.New("no network interface on the gateway's subnet")
 }

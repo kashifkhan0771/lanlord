@@ -15,8 +15,57 @@ import (
 const maxBody = 64 << 10
 
 type api struct {
-	m    *core.Manager
-	csrf string
+	modes *Modes
+	csrf  string
+}
+
+func (a *api) mgr() *core.Manager {
+	m, _ := a.modes.Current()
+	return m
+}
+
+// statusBody is the status of the active Manager plus the demo preset.
+func (a *api) statusBody() any {
+	m, demo := a.modes.Current()
+	return struct {
+		core.Status
+		Demo string `json:"demo,omitempty"`
+	}{m.Status(), demo}
+}
+
+func (a *api) mode(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Mode   string `json:"mode"` // "demo" or "real"
+		Preset string `json:"preset"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	switch body.Mode {
+	case "real":
+		a.modes.StopDemo()
+	case "demo":
+		if err := a.modes.StartDemo(body.Preset); err != nil {
+			if errors.Is(err, errNoDemo) {
+				writeError(w, http.StatusConflict, "not_supported", err.Error())
+			} else {
+				writeError(w, http.StatusBadRequest, "invalid", err.Error())
+			}
+			return
+		}
+	default:
+		writeError(w, http.StatusBadRequest, "invalid", `mode must be "demo" or "real"`)
+		return
+	}
+	writeJSON(w, http.StatusOK, a.statusBody())
+}
+
+func (a *api) forget(w http.ResponseWriter, r *http.Request) {
+	if err := a.mgr().Forget(r.Context()); err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, a.statusBody())
 }
 
 func (a *api) session(w http.ResponseWriter, _ *http.Request) {
@@ -24,7 +73,7 @@ func (a *api) session(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (a *api) status(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, a.m.Status())
+	writeJSON(w, http.StatusOK, a.statusBody())
 }
 
 func (a *api) setup(w http.ResponseWriter, r *http.Request) {
@@ -35,28 +84,28 @@ func (a *api) setup(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	if err := a.m.Setup(r.Context(), driver.Credentials{Username: body.Username, Password: body.Password}); err != nil {
+	if err := a.mgr().Setup(r.Context(), driver.Credentials{Username: body.Username, Password: body.Password}); err != nil {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, a.m.Status())
+	writeJSON(w, http.StatusOK, a.statusBody())
 }
 
 func (a *api) guest(w http.ResponseWriter, r *http.Request) {
-	if err := a.m.Guest(r.Context()); err != nil {
+	if err := a.mgr().Guest(r.Context()); err != nil {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, a.m.Status())
+	writeJSON(w, http.StatusOK, a.statusBody())
 }
 
 func (a *api) detect(w http.ResponseWriter, r *http.Request) {
-	a.m.Detect(r.Context())
-	writeJSON(w, http.StatusOK, a.m.Status())
+	a.mgr().Detect(r.Context())
+	writeJSON(w, http.StatusOK, a.statusBody())
 }
 
 func (a *api) devices(w http.ResponseWriter, r *http.Request) {
-	devs, err := a.m.Devices(r.Context())
+	devs, err := a.mgr().Devices(r.Context())
 	if err != nil {
 		fail(w, err)
 		return
@@ -72,7 +121,7 @@ func (a *api) updateDevice(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &u) {
 		return
 	}
-	if err := a.m.UpdateDevice(r.Context(), r.PathValue("mac"), u); err != nil {
+	if err := a.mgr().UpdateDevice(r.Context(), r.PathValue("mac"), u); err != nil {
 		fail(w, err)
 		return
 	}
@@ -90,7 +139,7 @@ func (a *api) block(w http.ResponseWriter, r *http.Request) {
 		fail(w, fmt.Errorf("%w: minutes must be 0 to 10080", core.ErrInvalid))
 		return
 	}
-	if err := a.m.Block(r.Context(), r.PathValue("mac"), time.Duration(body.Minutes)*time.Minute); err != nil {
+	if err := a.mgr().Block(r.Context(), r.PathValue("mac"), time.Duration(body.Minutes)*time.Minute); err != nil {
 		fail(w, err)
 		return
 	}
@@ -98,7 +147,7 @@ func (a *api) block(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) unblock(w http.ResponseWriter, r *http.Request) {
-	if err := a.m.Unblock(r.Context(), r.PathValue("mac")); err != nil {
+	if err := a.mgr().Unblock(r.Context(), r.PathValue("mac")); err != nil {
 		fail(w, err)
 		return
 	}
@@ -106,7 +155,7 @@ func (a *api) unblock(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) groups(w http.ResponseWriter, r *http.Request) {
-	g, err := a.m.Groups(r.Context())
+	g, err := a.mgr().Groups(r.Context())
 	if err != nil {
 		fail(w, err)
 		return
@@ -121,7 +170,7 @@ func (a *api) addGroup(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	if err := a.m.AddGroup(r.Context(), body.Name); err != nil {
+	if err := a.mgr().AddGroup(r.Context(), body.Name); err != nil {
 		fail(w, err)
 		return
 	}
@@ -129,7 +178,7 @@ func (a *api) addGroup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) deleteGroup(w http.ResponseWriter, r *http.Request) {
-	if err := a.m.DeleteGroup(r.Context(), r.PathValue("name")); err != nil {
+	if err := a.mgr().DeleteGroup(r.Context(), r.PathValue("name")); err != nil {
 		fail(w, err)
 		return
 	}
@@ -137,7 +186,7 @@ func (a *api) deleteGroup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) macFilter(w http.ResponseWriter, r *http.Request) {
-	f, err := a.m.MACFilter(r.Context())
+	f, err := a.mgr().MACFilter(r.Context())
 	if err != nil {
 		fail(w, err)
 		return
@@ -153,7 +202,7 @@ func (a *api) setMACFilter(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	if err := a.m.SetMACFilter(r.Context(), body.MACFilter, body.Confirm); err != nil {
+	if err := a.mgr().SetMACFilter(r.Context(), body.MACFilter, body.Confirm); err != nil {
 		fail(w, err)
 		return
 	}
@@ -161,7 +210,7 @@ func (a *api) setMACFilter(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) alerts(w http.ResponseWriter, r *http.Request) {
-	al, err := a.m.Alerts(r.Context())
+	al, err := a.mgr().Alerts(r.Context())
 	if err != nil {
 		fail(w, err)
 		return
@@ -170,7 +219,7 @@ func (a *api) alerts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) readAlerts(w http.ResponseWriter, r *http.Request) {
-	if err := a.m.MarkAlertsRead(r.Context()); err != nil {
+	if err := a.mgr().MarkAlertsRead(r.Context()); err != nil {
 		fail(w, err)
 		return
 	}
@@ -205,6 +254,10 @@ var errorCodes = []struct {
 	{core.ErrNoHost, http.StatusConflict, "no_host_mac"},
 	{core.ErrConfirm, http.StatusConflict, "confirm_required"},
 	{driver.ErrListFull, http.StatusConflict, "list_full"},
+	{core.ErrConsent, http.StatusConflict, "consent_required"},
+	{core.ErrBusy, http.StatusConflict, "busy"},
+	{core.ErrDamaged, http.StatusConflict, "damaged"},
+	{core.ErrOtherRouter, http.StatusConflict, "other_router"},
 }
 
 func fail(w http.ResponseWriter, err error) {

@@ -1,11 +1,13 @@
 import { api } from "./api.js";
 import { h, toast, timeAgo } from "./dom.js";
-import { setupView } from "./views/setup.js";
+import { welcomeView, exitDemo } from "./views/welcome.js";
 import { dashboardView } from "./views/dashboard.js";
 import { devicesView } from "./views/devices.js";
 import { macFilterView } from "./views/macfilter.js";
 import { siteFilterView } from "./views/sitefilter.js";
 import { dnsBlockerView } from "./views/dnsblocker.js";
+import { networkView } from "./views/network.js";
+import { backupsView } from "./views/backups.js";
 
 const $ = (id) => document.getElementById(id);
 const routes = {
@@ -14,7 +16,16 @@ const routes = {
   "#/mac-filter": ["mac-filter", macFilterView],
   "#/site-filter": ["site-filter", siteFilterView],
   "#/category-blocker": ["category-blocker", dnsBlockerView],
+  "#/network": ["network", networkView],
+  "#/backups": ["backups", backupsView],
 };
+
+// The three filter screens share one nav item and a tab row.
+const filterTabs = [
+  ["mac-filter", "#/mac-filter", "MAC filter"],
+  ["site-filter", "#/site-filter", "Site filter"],
+  ["category-blocker", "#/category-blocker", "Categories"],
+];
 
 let rendering = 0;
 
@@ -31,29 +42,33 @@ async function render() {
   }
 
   drawMode(status);
-  const hash = location.hash || "#/";
+  drawDemoBanner(status);
+  const hash = location.hash;
 
-  // While detection runs, poll until it settles.
-  if (status.state === "starting") {
-    $("view").replaceChildren(h("section", { class: "card narrow center" },
-      h("div", { class: "spinner" }), h("p", {}, "Looking for your router...")));
-    setTimeout(render, 1000);
-    return;
-  }
+  // A new visit (no path) always starts on the welcome page, and so does
+  // any state where the user still has to choose how to continue.
+  const mustChoose = ["starting", "setup_needed", "login_failed"].includes(status.state);
+  const welcome = ["", "#", "#/welcome", "#/unlock"].includes(hash) || mustChoose;
 
   let name = null;
   let view;
-  const needsSetup = ["setup_needed", "login_failed", "no_gateway"].includes(status.state);
-  if (needsSetup || hash === "#/unlock") {
-    view = () => setupView(status, render);
+  if (welcome) {
+    view = () => welcomeView(status, render);
   } else {
     [name, view] = routes[hash] || routes["#/"];
   }
-  document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.route === name));
-  $("nav").hidden = needsSetup;
+  const inFilters = filterTabs.some(([n]) => n === name);
+  document.querySelectorAll("#nav a").forEach((a) =>
+    a.classList.toggle("active", a.dataset.route === name || (inFilters && a.dataset.route === "filters")));
+  document.body.classList.toggle("on-welcome", welcome);
 
   try {
-    const el = await view(status, render);
+    let el = await view(status, render);
+    if (inFilters) {
+      el = h("div", {},
+        h("div", { class: "tabs" }, filterTabs.map(([n, href, label]) => h("a", { href, class: n === name ? "on" : "" }, label))),
+        el);
+    }
     if (run === rendering) $("view").replaceChildren(el);
   } catch (err) {
     if (run === rendering) {
@@ -63,7 +78,28 @@ async function render() {
   drawAlerts();
 }
 
+function drawDemoBanner(status) {
+  let el = $("demo-banner");
+  if (!status.demo) {
+    if (el) el.remove();
+    return;
+  }
+  if (!el) {
+    el = h("div", { id: "demo-banner", class: "demo-banner" });
+    $("view").before(el);
+  }
+  el.replaceChildren(
+    h("span", {}, h("strong", {}, "Demo mode. "), "You are using a fake router (" + status.demo + "). Nothing here touches your real network."),
+    h("button", { class: "btn small", onclick: () => exitDemo(render) }, "Exit demo"));
+}
+
 function drawMode(status) {
+  if (status.demo) {
+    $("mode").textContent = "Demo";
+    $("mode").className = "mode guest";
+    $("mode").hidden = false;
+    return;
+  }
   const labels = {
     guest: ["Guest", "guest"],
     generic: ["No driver", "guest"],

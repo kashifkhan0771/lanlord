@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { h, capPill, canUse } from "../dom.js";
+import { h, capPill, canUse, healthBars, dateTime } from "../dom.js";
 
 // Features in display order. "page" links to a built screen, the rest are
 // planned and say so instead of showing a button that does nothing.
@@ -9,7 +9,7 @@ const features = [
   { id: "mac_filter", title: "MAC filter", text: "Allow or block devices by hardware address.", page: "#/mac-filter" },
   { id: "site_filter", title: "Site filter", text: "Block specific websites.", page: "#/site-filter" },
   { id: "dns", title: "Category blocker", text: "Block adult, malware or ad sites for the whole house.", page: "#/category-blocker" },
-  { id: "config_backup", title: "Backups", text: "Save router settings and restore them." },
+  { id: "config_backup", title: "Backups", text: "Save router settings and restore them.", page: "#/backups" },
   { id: "reboot", title: "Reboot", text: "Restart the router now or on a schedule." },
   { id: "wifi", title: "Wi-Fi settings", text: "Channels, names and passwords." },
 ];
@@ -20,8 +20,12 @@ export async function dashboardView(status) {
   const guest = status.state === "guest";
   const generic = status.state === "generic";
 
-  const devices = await api("GET", "/devices").catch(() => []);
-  const alerts = await api("GET", "/alerts").catch(() => []);
+  const [devices, alerts, speeds, health] = await Promise.all([
+    api("GET", "/devices").catch(() => []),
+    api("GET", "/alerts").catch(() => []),
+    api("GET", "/speedtest/history").catch(() => []),
+    api("GET", "/uptime").catch(() => null),
+  ]);
   const online = devices.filter((d) => d.online).length;
   const unread = alerts.filter((a) => !a.read).length;
 
@@ -54,8 +58,25 @@ export async function dashboardView(status) {
 
   const cards = features.map((f) => featureCard(f, p.caps?.[f.id], guest, status));
 
+  const last = speeds[0];
+  const speedCard = h("a", { class: "card stat", href: "#/network" },
+    h("p", { class: "eyebrow" }, "Internet speed"),
+    last
+      ? [h("p", { class: "stat-num" }, last.download_mbps.toFixed(0), h("small", {}, " Mbps")),
+         h("p", { class: "muted" }, "down, " + last.upload_mbps.toFixed(0) + " up, tested " + dateTime(last.created_at))]
+      : h("p", { class: "muted" }, "No speed test yet. Run one on the Network page."));
+
+  const internet = health?.day?.internet;
+  const healthCard = h("a", { class: "card stat", href: "#/network" },
+    h("p", { class: "eyebrow" }, "Connection, last 24 h"),
+    internet === null || internet === undefined
+      ? h("p", { class: "muted" }, "No checks yet. Lanlord checks in the background while it runs.")
+      : [h("p", { class: "stat-num" }, internet.toFixed(internet >= 99.95 ? 0 : 1), h("small", {}, "% up")),
+         healthBars(health.hours, 28)]);
+
   return h("div", { class: "page" },
     h("div", { class: "grid two" }, routerCard, devicesCard),
+    h("div", { class: "grid two even" }, speedCard, healthCard),
     h("h3", { class: "section-title" }, "Features"),
     h("div", { class: "grid" }, cards),
   );

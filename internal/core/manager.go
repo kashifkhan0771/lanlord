@@ -13,9 +13,11 @@ import (
 
 	"github.com/kashifkhan0771/lanlord/driver"
 	"github.com/kashifkhan0771/lanlord/internal/detect"
+	"github.com/kashifkhan0771/lanlord/internal/diagnostics"
 	"github.com/kashifkhan0771/lanlord/internal/discovery"
 	"github.com/kashifkhan0771/lanlord/internal/filter"
 	"github.com/kashifkhan0771/lanlord/internal/secrets"
+	"github.com/kashifkhan0771/lanlord/internal/speedtest"
 )
 
 // State is where the Manager is in connecting to the router.
@@ -58,6 +60,18 @@ type Options struct {
 	// DNSLookup checks that the Category Blocker works. Nil skips the check,
 	// which is what fake mode does since a fake router cannot change real DNS.
 	DNSLookup filter.Lookup
+	// Secrets stores the router password. Nil means the OS keychain.
+	Secrets secrets.Store
+	// Prober runs connection checks and the background pinger. Nil turns
+	// both off.
+	Prober diagnostics.Prober
+	// SpeedTest runs a speed test. Nil means not available.
+	SpeedTest speedtest.Func
+	// SpeedTestPublic is true when results are published (M-Lab), so the
+	// user must agree once before the first test.
+	SpeedTestPublic bool
+	// BackupDir holds router config backup files.
+	BackupDir string
 	Now       func() time.Time
 }
 
@@ -93,12 +107,16 @@ type Manager struct {
 	vendor     func(mac string) string
 	live       map[string]driver.Device // last device list, by MAC
 	refreshed  time.Time
+	speed      SpeedState
 }
 
 // New returns a Manager. Call Start before using it.
 func New(opts Options) *Manager {
 	if opts.Now == nil {
 		opts.Now = time.Now
+	}
+	if opts.Secrets == nil {
+		opts.Secrets = secrets.Keychain{}
 	}
 	return &Manager{opts: opts, state: StateStarting}
 }
@@ -405,7 +423,7 @@ func (m *Manager) credAccount() string {
 
 func (m *Manager) loadCreds() (driver.Credentials, error) {
 	var c driver.Credentials
-	s, err := secrets.Get(m.credAccount())
+	s, err := m.opts.Secrets.Get(m.credAccount())
 	if err != nil {
 		return c, err
 	}
@@ -418,7 +436,22 @@ func (m *Manager) saveCreds(c driver.Credentials) error {
 	if err != nil {
 		return err
 	}
-	return secrets.Set(m.credAccount(), string(b))
+	return m.opts.Secrets.Set(m.credAccount(), string(b))
+}
+
+// Forget deletes the saved router password and drops to guest mode. The
+// router stays saved, so the next start opens in guest mode.
+func (m *Manager) Forget(ctx context.Context) error {
+	m.mu.Lock()
+	r := m.router
+	m.mu.Unlock()
+	if r == nil {
+		return ErrNotReady
+	}
+	if err := m.opts.Secrets.Delete(m.credAccount()); err != nil {
+		return err
+	}
+	return m.Guest(ctx)
 }
 
 func (m *Manager) loadRouter(ctx context.Context) (driver.Profile, bool, error) {

@@ -75,6 +75,55 @@ var migrations = []string{
 		saved_at TEXT NOT NULL
 	);
 	`,
+
+	// 3: speed tests, reachability checks, outages and app settings.
+	`
+	CREATE TABLE speedtests (
+		id            INTEGER PRIMARY KEY AUTOINCREMENT,
+		created_at    TEXT NOT NULL,
+		download_mbps REAL NOT NULL,
+		upload_mbps   REAL NOT NULL,
+		latency_ms    REAL NOT NULL,
+		server        TEXT NOT NULL DEFAULT '',
+		link          TEXT NOT NULL DEFAULT ''
+	);
+
+	-- One row per background check. Kept for 7 days.
+	CREATE TABLE pings (
+		created_at TEXT NOT NULL,
+		target     TEXT NOT NULL, -- router or internet
+		ok         INTEGER NOT NULL,
+		ms         REAL
+	);
+	CREATE INDEX pings_created ON pings (created_at);
+
+	-- ended_at is NULL while the outage lasts. Kept forever for the ISP.
+	CREATE TABLE outages (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		kind       TEXT NOT NULL, -- router or internet
+		started_at TEXT NOT NULL,
+		ended_at   TEXT
+	);
+
+	CREATE TABLE settings (
+		key   TEXT PRIMARY KEY,
+		value TEXT NOT NULL
+	);
+	`,
+
+	// 4: router config backups. The file itself lives in the backups folder.
+	`
+	CREATE TABLE backups (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		created_at TEXT NOT NULL,
+		model      TEXT NOT NULL,
+		firmware   TEXT NOT NULL,
+		file       TEXT NOT NULL,
+		size       INTEGER NOT NULL,
+		sha256     TEXT NOT NULL,
+		note       TEXT NOT NULL DEFAULT ''
+	);
+	`,
 }
 
 // Store wraps the database handle.

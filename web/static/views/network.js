@@ -1,0 +1,155 @@
+import { api } from "../api.js";
+import { h, toast, confirmDialog, healthBars, lineChart, dateTime, duration } from "../dom.js";
+
+const linkLabel = { wifi: "Wi-Fi", ethernet: "Cable", unknown: "Unknown connection" };
+let poller = null;
+
+export async function networkView(status, refresh) {
+  const [history, health, live] = await Promise.all([
+    api("GET", "/speedtest/history"),
+    api("GET", "/uptime"),
+    api("GET", "/speedtest"),
+  ]);
+  return h("div", { class: "page" },
+    h("div", {}, h("h1", {}, "Network"),
+      h("p", { class: "muted" }, "Speed, connection checks and an outage log. None of this needs the router password.")),
+    speedSection(history, live, refresh),
+    checkSection(),
+    uptimeSection(health, refresh));
+}
+
+function speedSection(history, live, refresh) {
+  const big = h("div", { class: "speed-big" });
+  const result = h("div");
+  const btn = h("button", { class: "btn primary" }, "Run speed test");
+
+  const showResult = (r) => {
+    result.replaceChildren(
+      h("div", { class: "speed-row" },
+        metric("Download", r.download_mbps.toFixed(1), "Mbps"),
+        metric("Upload", r.upload_mbps.toFixed(1), "Mbps"),
+        metric("Latency", r.latency_ms.toFixed(0), "ms")),
+      h("p", { class: "small muted" }, dateTime(r.created_at) + " · " + (linkLabel[r.link] || r.link) + " · " + r.server),
+      r.link === "wifi" && h("p", { class: "hint" },
+        "This computer is on Wi-Fi, so the result includes the Wi-Fi link. Test on a cable to measure only your internet line."));
+  };
+
+  const poll = async () => {
+    clearInterval(poller);
+    btn.disabled = true;
+    poller = setInterval(async () => {
+      const s = await api("GET", "/speedtest").catch(() => null);
+      if (!s) return;
+      if (s.running) {
+        big.replaceChildren(
+          h("span", { class: "phase" }, s.phase === "upload" ? "Upload" : s.phase === "download" ? "Download" : "Finding a server..."),
+          s.mbps ? h("span", { class: "num" }, s.mbps.toFixed(1), h("small", {}, " Mbps")) : h("span", { class: "spinner inline" }));
+        return;
+      }
+      clearInterval(poller);
+      big.replaceChildren();
+      btn.disabled = false;
+      if (s.error) toast("Speed test failed: " + s.error, "bad");
+      else refresh();
+    }, 400);
+  };
+
+  btn.addEventListener("click", async () => {
+    try {
+      await api("POST", "/speedtest", {});
+    } catch (err) {
+      if (err.code !== "consent_required") return toast(err.message, "bad");
+      const ok = await confirmDialog("Before the first speed test",
+        "Lanlord uses M-Lab, an open measurement project. M-Lab publishes every test result, including your IP address, " +
+        "as open research data. Lanlord itself sends nothing else.", "Run the test");
+      if (!ok) return;
+      try {
+        await api("POST", "/speedtest", { accept: true });
+      } catch (err2) {
+        return toast(err2.message, "bad");
+      }
+    }
+    poll();
+  });
+
+  if (live.running) poll();
+  if (history.length) showResult(history[0]);
+
+  return h("section", { class: "card" },
+    h("div", { class: "row between" }, h("h3", {}, "Speed test"), btn),
+    big,
+    history.length ? result : h("p", { class: "muted" }, "No tests yet. A test takes about 20 seconds."),
+    history.length > 1 && h("div", { class: "top" },
+      h("div", { class: "legend small" }, h("span", { class: "key down" }), "Download", h("span", { class: "key up" }), "Upload"),
+      lineChart(history)));
+}
+
+function metric(label, value, unit) {
+  return h("div", { class: "metric" }, h("p", { class: "eyebrow" }, label), h("p", { class: "num" }, value, h("small", {}, " " + unit)));
+}
+
+function checkSection() {
+  const out = h("div");
+  const btn = h("button", { class: "btn" }, "Check my connection");
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    out.replaceChildren(h("p", { class: "muted" }, h("span", { class: "spinner inline" }), " Checking, this takes a few seconds..."));
+    try {
+      const r = await api("POST", "/diagnostics");
+      out.replaceChildren(
+        h("div", { class: "banner " + (r.healthy ? "ok" : "warn") }, r.verdict),
+        h("ol", { class: "steps" }, r.steps.map((s) =>
+          h("li", { class: s.status }, h("span", { class: "dot" }), h("strong", {}, s.title), h("span", { class: "muted small" }, s.detail)))));
+    } catch (err) {
+      out.replaceChildren(h("div", { class: "banner bad" }, err.message));
+    }
+    btn.disabled = false;
+  });
+  return h("section", { class: "card" },
+    h("div", { class: "row between" },
+      h("div", {}, h("h3", {}, "Is it my Wi-Fi, my router or my ISP?"),
+        h("p", { class: "small muted" }, "Checks each step from this computer to the internet.")),
+      btn),
+    out);
+}
+
+function uptimeSection(health, refresh) {
+  const pct = (v) => (v === null || v === undefined ? "-" : v.toFixed(v >= 99.95 ? 0 : 1) + "%");
+  const interval = h("select", {
+    "aria-label": "Background check interval",
+    onchange: async () => {
+      try {
+        await api("PUT", "/settings/pinger", { seconds: Number(interval.value) });
+        toast("Saved", "ok");
+      } catch (err) {
+        toast(err.message, "bad");
+      }
+    },
+  }, [[0, "Off"], [30, "Every 30 seconds"], [60, "Every minute"], [300, "Every 5 minutes"]].map(([v, l]) =>
+    h("option", { value: v, selected: v === health.pinger_seconds }, l)));
+
+  const outages = health.outages.length === 0
+    ? h("p", { class: "muted small" }, "No outages recorded.")
+    : h("table", { class: "plain" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Started"), h("th", {}, "Lasted"), h("th", {}, "What was down"))),
+      h("tbody", {}, health.outages.map((o) => h("tr", {},
+        h("td", {}, dateTime(o.started_at)),
+        h("td", {}, o.ended_at ? duration(o.started_at, o.ended_at) : h("span", { class: "status bad" }, "Ongoing")),
+        h("td", {}, o.kind === "router" ? "Router (from this computer)" : "Internet (router was fine)")))));
+
+  return h("section", { class: "card" },
+    h("div", { class: "row between wrap" },
+      h("div", {}, h("h3", {}, "Uptime"),
+        h("p", { class: "small muted" }, "Lanlord checks your router and the internet in the background while it runs.")),
+      interval),
+    h("div", { class: "speed-row" },
+      metric("Internet, 24 h", pct(health.day.internet), ""),
+      metric("Internet, 7 days", pct(health.week.internet), ""),
+      metric("Router, 24 h", pct(health.day.router), "")),
+    h("p", { class: "eyebrow top" }, "Last 24 hours"),
+    healthBars(health.hours),
+    h("div", { class: "row between top" },
+      h("h4", {}, "Outages"),
+      h("a", { class: "btn small", href: "/api/v1/outages.csv", download: "lanlord-outages.csv" }, "Download CSV for your ISP")),
+    outages);
+}
