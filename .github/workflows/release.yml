@@ -1,0 +1,44 @@
+name: Release
+
+# Pushing a tag like v0.1.0 builds the binaries for every platform and
+# publishes them on the GitHub release for that tag. Pushes to main never
+# release anything.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release and upload the files
+      id-token: write # sign the build provenance
+      attestations: write # store the build provenance
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history and tags, for the release notes.
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Test
+        run: go test -race ./...
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Record where the files were built
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt

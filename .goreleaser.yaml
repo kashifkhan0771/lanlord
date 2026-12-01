@@ -1,0 +1,38 @@
+# Builds the release binaries when a v* tag is pushed, see
+# .github/workflows/release.yml. Try it locally without publishing:
+#   goreleaser release --snapshot --clean
+version: 2
+
+project_name: lanlord
+
+builds:
+  - main: ./cmd/lanlord
+    binary: lanlord
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    # The same version variable `make build` sets, here from the tag.
+    ldflags:
+      - -s -w -X main.version={{ .Tag }}
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+
+release:
+  # A tag like v0.2.0-rc1 is published as a pre-release.
+  prerelease: auto

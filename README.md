@@ -50,10 +50,33 @@ See [SUPPORTED_ROUTERS.md](SUPPORTED_ROUTERS.md). The list is short today
 because every driver is built from a real capture of that router. If yours is
 missing, [help add it](docs/capturing-a-har.md).
 
-## Run it
+## Install
 
-Lanlord is a single program with no installer. Build it from source with Go
-(the version in `go.mod`):
+Lanlord is a single program with no installer.
+
+1. Download the file for your computer from the
+   [latest release](https://github.com/kashifkhan0771/lanlord/releases/latest):
+   `darwin_arm64` for a Mac with an Apple chip, `darwin_amd64` for an Intel
+   Mac, `windows_amd64` for most Windows PCs, `linux_amd64` or `linux_arm64`
+   for Linux.
+2. Unpack it and run `lanlord serve` from a terminal.
+
+The release files are not signed with an Apple or Microsoft certificate, so
+the first start shows a warning:
+
+- **macOS:** open System Settings > Privacy & Security and click **Open
+  Anyway**, or run `xattr -d com.apple.quarantine lanlord` once.
+- **Windows:** in the SmartScreen window, click **More info**, then **Run
+  anyway**.
+
+Every release file comes with a record of the GitHub build that made it. To
+check a download, install the [GitHub CLI](https://cli.github.com) and run:
+
+```
+gh attestation verify lanlord_<version>_<platform>.tar.gz --repo kashifkhan0771/lanlord
+```
+
+Or build it from source with Go (the version in `go.mod`):
 
 ```
 git clone https://github.com/kashifkhan0771/lanlord

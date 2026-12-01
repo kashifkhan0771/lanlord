@@ -65,3 +65,17 @@ not be merged.
 - [ ] Fixtures were cleaned with `lanlord report` and checked by hand.
 - [ ] If a driver's `meta` changed, `go generate ./...` was run and
       `SUPPORTED_ROUTERS.md` and `routers.json` are committed.
+
+## Releasing (maintainers)
+
+Push a version tag:
+
+```
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The Release workflow runs the tests, builds the binaries for every platform
+with the tag as their version, and publishes them with checksums on the
+GitHub release for that tag. Watch it in the Actions tab. To try the build
+locally without publishing anything, run `goreleaser release --snapshot --clean`.
