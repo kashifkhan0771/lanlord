@@ -8,6 +8,13 @@ import (
 // ErrUnsupported is returned by a capability method the router cannot do.
 var ErrUnsupported = errors.New("not supported on this router")
 
+// ErrBadLogin is returned by Login when the router refuses the username or
+// password.
+var ErrBadLogin = errors.New("wrong username or password")
+
+// ErrNotLoggedIn is returned by a method that needs a login first.
+var ErrNotLoggedIn = errors.New("not logged in")
+
 // ErrListFull is returned when a router list (MAC filter, URL filter) has
 // no free entries left.
 var ErrListFull = errors.New("the router's list is full")

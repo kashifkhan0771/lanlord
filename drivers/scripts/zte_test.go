@@ -1,4 +1,4 @@
-package zte
+package scripts
 
 import (
 	"bytes"
@@ -19,15 +19,18 @@ import (
 
 	"github.com/kashifkhan0771/lanlord/driver"
 	"github.com/kashifkhan0771/lanlord/driver/drivertest"
+	"github.com/kashifkhan0771/lanlord/driver/luadriver"
 )
 
-const fixture = "../../testdata/fixtures/zte/f1611a/V1.0.11P2N10/session.har"
+// zteFixture is where a real redacted capture of an F1611A goes. Until one is
+// recorded, the session test skips.
+const zteFixture = "../../testdata/fixtures/zte/f1611a/V1.0.11P2N10/session.har"
 
 // recorder sits in front of the replay server and keeps every form the
 // driver posts, since the replay matches requests without their bodies.
 type recorder struct {
 	mu    sync.Mutex
-	posts map[string]url.Values // by _tag
+	posts map[string]string // raw body, by _tag
 }
 
 func (rec *recorder) wrap(next http.Handler) http.Handler {
@@ -35,57 +38,59 @@ func (rec *recorder) wrap(next http.Handler) http.Handler {
 		if r.Method == http.MethodPost {
 			body, _ := io.ReadAll(r.Body)
 			r.Body = io.NopCloser(bytes.NewReader(body))
-			form, _ := url.ParseQuery(string(body))
 			rec.mu.Lock()
-			rec.posts[r.URL.Query().Get("_tag")] = form
+			rec.posts[r.URL.Query().Get("_tag")] = string(body)
 			rec.mu.Unlock()
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-func newTestRouter(t *testing.T) (*Router, *recorder) {
+// loadZTE loads zte.lua with extra appended, so tests can reach the
+// file's local functions.
+func loadZTE(t *testing.T, extra string) *luadriver.Router {
 	t.Helper()
-	if _, err := os.Stat(fixture); errors.Is(err, os.ErrNotExist) {
-		// The first capture leaked secrets and was deleted. Re-record the
-		// router with the fixed redactor to bring this test back.
-		t.Skip("no ZTE fixture yet: re-record the router to run this test")
+	src, err := files.ReadFile("zte.lua")
+	if err != nil {
+		t.Fatal(err)
 	}
-	replay := drivertest.Replay(t, fixture)
+	r, err := luadriver.Load("zte.lua", string(src)+"\n"+extra, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func TestZTESession(t *testing.T) {
+	if _, err := os.Stat(zteFixture); errors.Is(err, os.ErrNotExist) {
+		t.Skip("no ZTE capture yet: record the router to run this test")
+	}
+	replay := drivertest.Replay(t, zteFixture)
 	target, _ := url.Parse(replay.URL)
-	rec := &recorder{posts: map[string]url.Values{}}
+	rec := &recorder{posts: map[string]string{}}
 	srv := httptest.NewServer(rec.wrap(httputil.NewSingleHostReverseProxy(target)))
 	t.Cleanup(srv.Close)
 
-	r := New()
-	r.now = func() time.Time { return time.UnixMilli(1796057889426) }
+	r := loadZTE(t, "")
+	r.SetClock(func() time.Time { return time.UnixMilli(1796057889426) })
 	r.SetHost(srv.Listener.Addr().String())
-	return r, rec
-}
-
-func TestSession(t *testing.T) {
 	ctx := context.Background()
-	r, rec := newTestRouter(t)
 
 	if err := r.Login(ctx, driver.Credentials{Username: "user", Password: "s3cret"}); err != nil {
 		t.Fatal(err)
 	}
-	login := rec.posts["login_entry"]
-	// The login token in the capture is 10592528.
+	// The login token in the capture is 10592528. The fields go in the
+	// order the login page posts them.
 	sum := sha256.Sum256([]byte("s3cret10592528"))
-	if got, want := login.Get("Password"), hex.EncodeToString(sum[:]); got != want {
-		t.Errorf("posted password hash = %q, want %q", got, want)
-	}
-	if login.Get("Username") != "user" || login.Get("action") != "login" {
-		t.Errorf("login form = %v", login)
+	if got, want := rec.posts["login_entry"], "action=login&Password="+hex.EncodeToString(sum[:])+"&Username=user&_sessionTOKEN=sessTok1"; got != want {
+		t.Errorf("login form =\n%s\nwant\n%s", got, want)
 	}
 
 	info, err := r.Info(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := driver.RouterInfo{Vendor: "ZTE", Model: "F1611A", Hardware: "V1.0.10", Firmware: "V1.0.11P2N10"}
-	if info != want {
+	if want := (driver.RouterInfo{Vendor: "ZTE", Model: "F1611A", Hardware: "V1.0.10", Firmware: "V1.0.11P2N10"}); info != want {
 		t.Errorf("Info = %+v, want %+v", info, want)
 	}
 
@@ -94,11 +99,11 @@ func TestSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantDevs := []driver.Device{
-		// Fill in from the new fixture once it is recorded.
 		{MAC: "02:00:00:fe:00:01", IP: "192.168.1.6", Hostname: "laptop-1", Conn: driver.Conn24GHz},
 		{MAC: "02:00:00:fe:00:02", IP: "192.168.1.5", Hostname: "phone-2", Conn: driver.Conn5GHz},
 		{MAC: "02:00:00:fe:00:03", IP: "192.168.1.4", Hostname: "phone-1", Conn: driver.Conn5GHz},
 		{MAC: "02:00:00:fe:00:04", IP: "192.168.1.7", Hostname: "laptop-2", Conn: driver.Conn24GHz},
+		{MAC: "02:00:00:fe:00:05", IP: "192.168.1.8", Hostname: "nas", Conn: driver.ConnWired},
 	}
 	if !slices.Equal(devs, wantDevs) {
 		t.Errorf("ListDevices =\n%+v\nwant\n%+v", devs, wantDevs)
@@ -115,17 +120,17 @@ func TestSession(t *testing.T) {
 	if err := r.Logout(ctx); err != nil {
 		t.Fatal(err)
 	}
-	logout := rec.posts["logout_entry"]
-	if logout.Get("IF_LogOff") != "1" || logout.Get("_sessionTOKEN") != "lanlordTestToken00000000" {
-		t.Errorf("logout form = %v", logout)
+	// The main page sets the token twice; the browser keeps the last.
+	if got, want := rec.posts["logout_entry"], "IF_LogOff=1&_sessionTOKEN=lanlordTestToken00000000"; got != want {
+		t.Errorf("logout form = %q, want %q", got, want)
 	}
-	if _, err := r.Info(ctx); err != ErrNotLoggedIn {
+	if _, err := r.Info(ctx); !errors.Is(err, driver.ErrNotLoggedIn) {
 		t.Errorf("Info after logout = %v, want ErrNotLoggedIn", err)
 	}
 }
 
-func TestDetect(t *testing.T) {
-	r := New()
+func TestZTEDetect(t *testing.T) {
+	r := loadZTE(t, "")
 	// Collected from an F1611A with `lanlord detect --json`.
 	zte := driver.Fingerprint{Web: driver.WebInfo{
 		Title:      "F1611A",
@@ -141,29 +146,18 @@ func TestDetect(t *testing.T) {
 	}
 }
 
-func TestParseObjectsRouterError(t *testing.T) {
-	body := []byte(`<ajax_response_xml_root><IF_ERRORSTR>SessionTimeout</IF_ERRORSTR></ajax_response_xml_root>`)
-	if _, err := parseObjects(body); err == nil {
+func TestZTERouterError(t *testing.T) {
+	r := loadZTE(t, `function test_objects(b) return objects(b, "x") end`)
+	body := `<ajax_response_xml_root><IF_ERRORSTR>SessionTimeout</IF_ERRORSTR></ajax_response_xml_root>`
+	if err := r.Call(context.Background(), "test_objects", nil, body); err == nil {
 		t.Error("want an error for a non-SUCC IF_ERRORSTR")
 	}
 }
 
-func TestOrderedForm(t *testing.T) {
-	// The login page posts these fields in this order, url.Values would sort them.
-	got := orderedForm("action", "login", "Password", "ab", "Username", "a b&c", "_sessionTOKEN", "t")
-	if want := "action=login&Password=ab&Username=a+b%26c&_sessionTOKEN=t"; got != want {
-		t.Errorf("orderedForm = %q, want %q", got, want)
-	}
-}
-
-func TestTakeTokenKeepsLast(t *testing.T) {
-	// The main page after login sets the token twice; the browser keeps the last.
-	page := []byte(`var _sessionTmpToken = "\x61\x62"; ... _sessionTmpToken = "\x63\x64";`)
-	r := New()
-	if !r.takeToken(page) || r.token != "cd" {
-		t.Errorf("token = %q, want the last assignment %q", r.token, "cd")
-	}
-	if New().takeToken([]byte(`var _sessionTmpToken = "";`)) {
-		t.Error("an empty token must not count")
+func TestZTEEmptyTokenDoesNotCount(t *testing.T) {
+	r := loadZTE(t, `function test_take(p) return take_token(p) end`)
+	var ok bool
+	if err := r.Call(context.Background(), "test_take", &ok, `var _sessionTmpToken = "";`); err != nil || ok {
+		t.Errorf("take_token(empty) = %v, %v, want false", ok, err)
 	}
 }

@@ -9,6 +9,7 @@ body:
         Thanks for helping. A driver is built from a recording of your router's own admin pages.
         See [Capturing your router's web UI](https://github.com/kashifkhan0771/lanlord/blob/main/docs/capturing-a-har.md).
         **Never attach a raw .har file.** It holds your router password. Run `lanlord report --har router.har` and attach `router.redacted.har` only.
+        Want to write the driver yourself? It is one Lua file, no Go needed: see [Writing a driver](https://github.com/kashifkhan0771/lanlord/blob/main/docs/writing-a-driver.md) and open a pull request instead.
   - type: input
     id: brand
     attributes:

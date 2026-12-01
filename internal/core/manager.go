@@ -457,10 +457,18 @@ func genericProfile() driver.Profile {
 	return driver.Profile{DriverID: "generic", Caps: caps}
 }
 
-// routerTables have a router_key column naming the router a row belongs to.
-var routerTables = []string{
-	"devices", "blocks", "alerts", "snapshots", "backups", "dns_original",
-	"speedtests", "pings", "outages",
+// moveRouterKey moves the rows of every table with a router_key column,
+// which names the router a row belongs to, from one key to another.
+var moveRouterKey = []string{
+	`UPDATE devices SET router_key = ? WHERE router_key = ?`,
+	`UPDATE blocks SET router_key = ? WHERE router_key = ?`,
+	`UPDATE alerts SET router_key = ? WHERE router_key = ?`,
+	`UPDATE snapshots SET router_key = ? WHERE router_key = ?`,
+	`UPDATE backups SET router_key = ? WHERE router_key = ?`,
+	`UPDATE dns_original SET router_key = ? WHERE router_key = ?`,
+	`UPDATE speedtests SET router_key = ? WHERE router_key = ?`,
+	`UPDATE pings SET router_key = ? WHERE router_key = ?`,
+	`UPDATE outages SET router_key = ? WHERE router_key = ?`,
 }
 
 // adoptKey moves a router saved under old, an id from before routers were
@@ -502,8 +510,8 @@ func (m *Manager) adoptKey(ctx context.Context, old string, r discovery.Router) 
 	if moved, _ := res.RowsAffected(); moved == 0 {
 		return nil
 	}
-	for _, t := range routerTables {
-		if _, err := tx.ExecContext(ctx, `UPDATE `+t+` SET router_key = ? WHERE router_key = ?`, key, old); err != nil {
+	for _, q := range moveRouterKey {
+		if _, err := tx.ExecContext(ctx, q, key, old); err != nil {
 			return err
 		}
 	}

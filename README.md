@@ -89,7 +89,8 @@ Other commands:
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and
+See [CONTRIBUTING.md](CONTRIBUTING.md). Adding a router takes one Lua file
+and a capture of its admin page, no Go needed: see
 [Writing a driver](docs/writing-a-driver.md).
 
 ## Security

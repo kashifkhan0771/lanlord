@@ -1,21 +1,26 @@
 // Package fake is a simulated router for development and tests. It keeps all
 // state in memory and never touches a real network device.
 //
+// The router itself is fake.lua, run by the same Lua engine as real drivers,
+// so demo mode and the core tests exercise that engine too. This file loads
+// it and adds the Go names tests use.
+//
 // It is not in the driver registry, so it can never match a real router.
 // Use it with `lanlord detect --fake <preset>` or directly in tests.
 package fake
 
 import (
 	"context"
-	"errors"
+	_ "embed"
 	"fmt"
-	"maps"
-	"slices"
 	"sort"
-	"sync"
 
 	"github.com/kashifkhan0771/lanlord/driver"
+	"github.com/kashifkhan0771/lanlord/driver/luadriver"
 )
+
+//go:embed fake.lua
+var script string
 
 // ID is the fake driver's id.
 const ID = "fake"
@@ -32,26 +37,19 @@ const (
 	Firmware = "1.0.0"
 )
 
-// ErrBadLogin is returned for wrong credentials.
-var ErrBadLogin = errors.New("fake: wrong username or password")
+// HostMAC is the fake network's "this computer", the machine running Lanlord.
+const HostMAC = "3c:22:fb:10:20:30"
 
-// ErrNotLoggedIn is returned when a method needs a login first.
-var ErrNotLoggedIn = errors.New("fake: not logged in")
+// The errors the fake returns, shared with every driver.
+var (
+	ErrBadLogin    = driver.ErrBadLogin
+	ErrNotLoggedIn = driver.ErrNotLoggedIn
+)
 
-// Router is an in-memory router.
+// Router is a fake router running fake.lua.
 type Router struct {
+	*luadriver.Router
 	preset Preset
-
-	mu            sync.Mutex
-	loggedIn      bool
-	loginAttempts int
-	devices       []driver.Device
-	filter        driver.MACFilter
-	sites         []string
-	dns           driver.DNSConfig
-	boots         int
-	wifi          []driver.WiFiNetwork
-	security      driver.SecuritySettings
 }
 
 // New returns a fake router using the named preset.
@@ -66,14 +64,15 @@ func New(preset string) (*Router, error) {
 // NewCustom returns a fake router with a preset built by the caller, for
 // tests that need a combination the named presets do not have.
 func NewCustom(p Preset) *Router {
-	return &Router{
-		preset:   p,
-		devices:  slices.Clone(seedDevices),
-		filter:   driver.MACFilter{Mode: driver.MACFilterOff},
-		dns:      ispDNS(),
-		wifi:     seedWiFi(),
-		security: seedSecurity(),
+	lr, err := luadriver.Load("fake.lua", script, map[string]any{
+		"declared": p.Declared,
+		"probed":   p.Probed,
+		"host_mac": HostMAC,
+	})
+	if err != nil {
+		panic(err) // fake.lua is part of the build, so this is a programming mistake
 	}
+	return &Router{Router: lr, preset: p}
 }
 
 // PresetNames lists the available presets, sorted.
@@ -86,84 +85,45 @@ func PresetNames() []string {
 	return names
 }
 
+// The rest are test hooks. They read the script's state without a login.
+
 // LoginAttempts returns how many times Login was called. Tests use it to
 // check that detection never retries a login.
 func (r *Router) LoginAttempts() int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.loginAttempts
+	var n int
+	r.hook("test_login_attempts", &n)
+	return n
 }
 
-// SetHost implements driver.Router. The fake router keeps its state in
-// memory, so it has no address to use.
-func (r *Router) SetHost(string) {}
+// Boots returns how many times the router was rebooted.
+func (r *Router) Boots() int {
+	var n int
+	r.hook("test_boots", &n)
+	return n
+}
 
-// Meta implements driver.Router.
-func (r *Router) Meta() driver.Meta {
-	return driver.Meta{
-		ID:     ID,
-		Vendor: "Lanlord",
-		Models: []driver.Model{{
-			Name:     Model,
-			Firmware: []string{Firmware},
-			Status:   driver.Experimental,
-		}},
-		Caps: maps.Clone(r.preset.Declared),
+// WiFiState returns the Wi-Fi networks.
+func (r *Router) WiFiState() []driver.WiFiNetwork {
+	var nets []driver.WiFiNetwork
+	r.hook("test_wifi_state", &nets)
+	return nets
+}
+
+// SecurityState returns the security settings.
+func (r *Router) SecurityState() driver.SecuritySettings {
+	var s driver.SecuritySettings
+	r.hook("test_security_state", &s)
+	return s
+}
+
+// Join adds a device to the fake network, so tests and demos can trigger a
+// "new device" alert.
+func (r *Router) Join(d driver.Device) {
+	r.hook("test_join", nil, d)
+}
+
+func (r *Router) hook(fn string, out any, args ...any) {
+	if err := r.Call(context.Background(), fn, out, args...); err != nil {
+		panic(err) // the hooks cannot fail unless fake.lua is broken
 	}
-}
-
-// Detect implements driver.Router. It matches only the fake login page.
-func (r *Router) Detect(fp driver.Fingerprint) float64 {
-	if fp.Web.Title == PageTitle {
-		return 1
-	}
-	return 0
-}
-
-// Login implements driver.Router.
-func (r *Router) Login(_ context.Context, creds driver.Credentials) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.loginAttempts++
-	if creds.Username != Username || creds.Password != Password {
-		return ErrBadLogin
-	}
-	r.loggedIn = true
-	return nil
-}
-
-// Logout implements driver.Router.
-func (r *Router) Logout(_ context.Context) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.loggedIn = false
-	return nil
-}
-
-// Info implements driver.Router.
-func (r *Router) Info(_ context.Context) (driver.RouterInfo, error) {
-	if !r.isLoggedIn() {
-		return driver.RouterInfo{}, ErrNotLoggedIn
-	}
-	return driver.RouterInfo{
-		Vendor:   "Lanlord",
-		Model:    Model,
-		Hardware: "rev A",
-		Firmware: Firmware,
-		ISP:      "Example ISP",
-	}, nil
-}
-
-// Probe implements driver.Router.
-func (r *Router) Probe(_ context.Context) (map[driver.CapID]driver.Capability, error) {
-	if !r.isLoggedIn() {
-		return nil, ErrNotLoggedIn
-	}
-	return maps.Clone(r.preset.Probed), nil
-}
-
-func (r *Router) isLoggedIn() bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.loggedIn
 }

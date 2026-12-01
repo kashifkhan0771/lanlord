@@ -5,7 +5,8 @@ Thanks for helping. There are three common ways to contribute:
 - **Add your router.** Follow [Capturing your router's web UI](docs/capturing-a-har.md)
   and open an "Add support for my router" issue. Lanlord's start page has a
   "Learn how to add yours" link that walks you through it.
-- **Write a driver.** See [Writing a driver](docs/writing-a-driver.md).
+- **Write a driver.** A driver is one Lua file, so you do not need to know
+  Go. See [Writing a driver](docs/writing-a-driver.md).
 - **Fix bugs or improve the app.** Open an issue first for anything large.
 
 ## Setup
@@ -48,6 +49,8 @@ not be merged.
 ## Code style
 
 - Run `gofmt` and `make lint`.
+- Drivers are Lua files in `drivers/scripts`. Keep them close to the router's
+  own requests, in the same order, and explain anything surprising.
 - Write plain English in comments, docs and UI text. Short sentences, no
   marketing words, no em dashes.
 - Comments explain why, not what.
@@ -57,7 +60,8 @@ not be merged.
 ## Pull request checklist
 
 - [ ] `make lint` and `make test` pass.
-- [ ] New behavior has tests. Drivers have replay tests against fixtures.
+- [ ] New behavior has tests. Drivers have a capture in `testdata/fixtures`
+      and a checked `.expected.json` next to it.
 - [ ] Fixtures were cleaned with `lanlord report` and checked by hand.
-- [ ] If a driver's `Meta` changed, `go generate ./...` was run and
+- [ ] If a driver's `meta` changed, `go generate ./...` was run and
       `SUPPORTED_ROUTERS.md` and `routers.json` are committed.

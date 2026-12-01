@@ -48,25 +48,25 @@ type RouterInfo struct {
 // Meta describes a driver. It is the source of truth for the supported
 // routers list.
 type Meta struct {
-	ID     string
-	Vendor string
-	Models []Model
+	ID     string  `json:"id"`
+	Vendor string  `json:"vendor"`
+	Models []Model `json:"models"`
 	// Caps is the declared support for each capability. Probe results
 	// override it per router.
-	Caps map[CapID]Capability
+	Caps map[CapID]Capability `json:"caps"`
 }
 
 // Model is one router model a driver knows about.
 type Model struct {
-	Name      string
-	Firmware  []string
-	ISPs      []string
-	Status    Verification
-	TestedBy  string
-	LastCheck string // YYYY-MM-DD
+	Name      string       `json:"name"`
+	Firmware  []string     `json:"firmware"`
+	ISPs      []string     `json:"isps"`
+	Status    Verification `json:"status"`
+	TestedBy  string       `json:"tested_by"`
+	LastCheck string       `json:"last_check"` // YYYY-MM-DD
 	// OldFirmware lists versions known to be outdated, for example because
 	// a newer one fixes a security problem. Lanlord flags them.
-	OldFirmware []string
+	OldFirmware []string `json:"old_firmware"`
 }
 
 // Verification says how well a model has been tested.

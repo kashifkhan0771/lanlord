@@ -78,3 +78,7 @@ the original `router.har`.
 
 Attach `router.redacted.har` to a GitHub issue with your router's brand,
 model, firmware version and ISP.
+
+Want to write the driver yourself instead? A driver is one Lua file, and you
+do not need to know Go. Keep the cleaned recording and follow
+[Writing a driver](writing-a-driver.md).

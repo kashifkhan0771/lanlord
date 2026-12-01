@@ -4,7 +4,7 @@
 
 ## Type
 
-- [ ] New router driver, or a change to one
+- [ ] New router driver (a `.lua` file), or a change to one
 - [ ] New feature
 - [ ] Bug fix
 - [ ] Docs only
@@ -18,11 +18,11 @@
 
 **For drivers:**
 
-- [ ] Every request the driver makes is in a fixture. No endpoint is guessed.
+- [ ] Every request the driver makes is in a capture in `testdata/fixtures`. No endpoint is guessed.
+- [ ] `go test ./drivers/scripts -run TestCaptures -update` was run and the `.expected.json` it wrote was checked by hand.
 - [ ] Fixtures were cleaned with `lanlord report` or the recorder, and checked by hand: no passwords, cookies, tokens, serial numbers or full MAC addresses.
 - [ ] Login is tried once and never retried.
-- [ ] Every write is snapshotted first, so it can be rolled back.
-- [ ] `Meta` is filled in, and `go generate ./...` was run with the result committed.
+- [ ] `meta` is filled in, and `go generate ./...` was run with the result committed.
 
 **For UI changes:**
 

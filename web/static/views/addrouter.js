@@ -37,7 +37,9 @@ export function addRouterView(status) {
           "Send your router details to a new GitHub issue, then attach the recording to it. You see the full text first, and it holds no passwords.",
           h("div", { class: "row gap wrap issue" },
             h("button", { class: "btn glass", type: "button", onclick: (ev) => openReport(ev.currentTarget) }, "Send router details", icon("arrow", 16)),
-            h("a", { class: "btn ghost", href: "#/supported" }, "See supported routers"))))),
+            h("a", { class: "btn ghost", href: "#/supported" }, "See supported routers")))),
+      h("p", { class: "muted" }, "Know a little code? A driver is one Lua file, and you do not need Go. ",
+        h("a", { href: repo + "/blob/main/docs/writing-a-driver.md", target: "_blank", rel: "noopener" }, "Write it yourself"))),
 
     h("details", { class: "card manual" },
       h("summary", {}, "Prefer the browser's developer tools?"),

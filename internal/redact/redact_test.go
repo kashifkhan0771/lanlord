@@ -1,10 +1,6 @@
 package redact
 
-import (
-	"net/http"
-	"strings"
-	"testing"
-)
+import "testing"
 
 func TestString(t *testing.T) {
 	tests := []struct {
@@ -47,33 +43,5 @@ func TestString(t *testing.T) {
 				t.Errorf("String(%q)\n got: %q\nwant: %q", tt.in, got, tt.want)
 			}
 		})
-	}
-}
-
-func TestHeader(t *testing.T) {
-	h := http.Header{
-		"Cookie":        {"SessionID=abc"},
-		"Set-Cookie":    {"sid=xyz; HttpOnly"},
-		"Authorization": {"Basic YWRtaW46YWRtaW4="},
-		"X-Csrf-Token":  {"tok"},
-		"Server":        {"Huawei"},
-		"X-Forwarded":   {"for=198.51.100.4"},
-	}
-	got := Header(h)
-
-	for _, name := range []string{"Cookie", "Set-Cookie", "Authorization", "X-Csrf-Token"} {
-		if got.Get(name) != Mask {
-			t.Errorf("%s = %q, want %q", name, got.Get(name), Mask)
-		}
-	}
-	if got.Get("Server") != "Huawei" {
-		t.Errorf("Server = %q, want unchanged", got.Get("Server"))
-	}
-	if strings.Contains(got.Get("X-Forwarded"), "198.51.100.4") {
-		t.Errorf("public IP leaked in X-Forwarded: %q", got.Get("X-Forwarded"))
-	}
-	// The input must not change, callers may still need the real values.
-	if h.Get("Cookie") != "SessionID=abc" {
-		t.Errorf("input header was modified")
 	}
 }

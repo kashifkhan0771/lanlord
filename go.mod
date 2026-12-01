@@ -7,6 +7,7 @@ require (
 	github.com/jackpal/gateway v1.2.2
 	github.com/m-lab/ndt7-client-go v0.10.1
 	github.com/miekg/dns v1.1.73
+	github.com/yuin/gopher-lua v1.1.2
 	github.com/zalando/go-keyring v0.2.8
 	golang.org/x/net v0.63.0
 	modernc.org/sqlite v1.63.0

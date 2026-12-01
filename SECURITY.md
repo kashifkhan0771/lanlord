@@ -40,7 +40,9 @@ In scope, for example:
 - Lanlord's router client or recorder proxy connecting to anything other
   than the router;
 - a driver that can lock a user out of their router or change a setting
-  they did not ask for.
+  they did not ask for;
+- a driver script getting out of its sandbox: reading files, running
+  programs, or reaching anything other than the router.
 
 Out of scope:
 

@@ -7,7 +7,6 @@
 package redact
 
 import (
-	"net/http"
 	"net/netip"
 	"regexp"
 	"strings"
@@ -136,32 +135,6 @@ func String(s string) string {
 	s = ipv4Re.ReplaceAllStringFunc(s, maskPublicIP)
 	s = ipv6Re.ReplaceAllStringFunc(s, maskPublicIP)
 	return s
-}
-
-// Header returns a copy of h with secret headers masked and the rest passed
-// through String.
-func Header(h http.Header) http.Header {
-	out := make(http.Header, len(h))
-	for name, values := range h {
-		masked := make([]string, len(values))
-		for i, v := range values {
-			if isSecretHeader(name) {
-				masked[i] = Mask
-			} else {
-				masked[i] = String(v)
-			}
-		}
-		out[name] = masked
-	}
-	return out
-}
-
-func isSecretHeader(name string) bool {
-	switch http.CanonicalHeaderKey(name) {
-	case "Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie":
-		return true
-	}
-	return IsSecretKey(name)
 }
 
 func maskPublicIP(s string) string {
