@@ -30,8 +30,10 @@ archives:
 checksum:
   name_template: checksums.txt
 
+# GitHub writes the notes: one line per merged pull request since the last
+# tag, with its author and link, plus new contributors.
 changelog:
-  sort: asc
+  use: github-native
 
 release:
   # A tag like v0.2.0-rc1 is published as a pre-release.
