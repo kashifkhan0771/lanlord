@@ -62,3 +62,18 @@ jobs:
             GOOS=${target%/*} GOARCH=${target#*/} go build -trimpath -o /dev/null ./cmd/lanlord
             echo "::endgroup::"
           done
+
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # lets the action comment on a leak in a PR
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history, so the action can scan every commit in the push or PR.
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

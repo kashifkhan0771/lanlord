@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logo.svg" width="96" height="96" alt="Lanlord logo">
+</p>
+
 # Lanlord
 
 **Own your LAN.** One calm dashboard for the router your ISP gave you.
@@ -6,7 +10,7 @@ ISP routers hide useful features behind slow, confusing admin pages, and every
 brand is different. Lanlord runs on your computer, talks to your router the
 way its own admin page does, and gives you one clean dashboard for it.
 
-<!-- Screenshot: add docs/screenshot.png once the UI settles. -->
+![Lanlord dashboard in demo mode](docs/screenshot.png)
 
 ## What it does
 
